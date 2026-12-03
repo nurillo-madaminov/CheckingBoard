@@ -43,10 +43,10 @@
             </div>
             <div><span class="field-tag">{{ fieldLabel(m.field) }}</span></div>
             <div class="c-val">
-              <span class="val mono">{{ plainValue(m.field, m.eld_value) }}</span>
+              <span class="val mono"><CopyValue :value="m.eld_value" :what="fieldLabel(m.field)">{{ plainValue(m.field, m.eld_value) }}</CopyValue></span>
             </div>
             <div class="c-val">
-              <span class="val mono is-tg">{{ m.telegram_value ?? 'none' }}</span>
+              <span class="val mono is-tg"><CopyValue :value="m.telegram_value" :what="fieldLabel(m.field)" /></span>
               <span class="cb-muted small">
                 <a v-if="safeLink(m.telegram_link)" :href="safeLink(m.telegram_link)" class="cb-link" target="_blank" rel="noopener">{{ cardLabel(m.telegram_card) }} card</a>
                 <template v-else>{{ cardLabel(m.telegram_card) }} card</template>
@@ -84,6 +84,7 @@
 <script setup>
 import { ref, computed, onMounted, onUnmounted } from 'vue';
 import EldFixDialog from './EldFixDialog.vue';
+import CopyValue from './CopyValue.vue';
 import ConfirmDialog from './ConfirmDialog.vue';
 import { getEldCheck, refreshFromEld, dismissDifference, fieldLabel, safeLink } from '../services/dispatchBrainService';
 import { niceName, plainValue, cardLabel } from '../utils/brainFormat';

@@ -41,8 +41,8 @@
       <div class="compare">
         <div v-for="f in ['trailer', 'shipping_docs']" :key="f" :class="['cmp', { 'is-off': differs.has(f) }]">
           <span class="cb-label">{{ fieldLabel(f) }}</span>
-          <span class="mono">ELD: <b>{{ plainValue(f, info[`eld_${f}`]) }}</b></span>
-          <span class="mono">Telegram: <b>{{ info.telegram_says?.[f]?.value ?? 'none' }}</b></span>
+          <span class="mono">ELD: <b><CopyValue :value="info[`eld_${f}`]" :what="fieldLabel(f)">{{ plainValue(f, info[`eld_${f}`]) }}</CopyValue></b></span>
+          <span class="mono">Telegram: <b><CopyValue :value="info.telegram_says?.[f]?.value" :what="fieldLabel(f)" /></b></span>
           <a v-if="safeLink(info.telegram_says?.[f]?.link)" :href="safeLink(info.telegram_says[f].link)" class="cb-link small" target="_blank" rel="noopener">{{ info.telegram_says[f].time }}</a>
         </div>
       </div>
@@ -81,6 +81,7 @@
 <script setup>
 import { ref, computed, watch } from 'vue';
 import EldFixDialog from './EldFixDialog.vue';
+import CopyValue from './CopyValue.vue';
 import {
   brainAccess, loadBrainAccess, matchEldDriver, getEldDriver, refreshFromEld, fieldLabel, safeLink
 } from '../services/dispatchBrainService';
