@@ -1904,8 +1904,8 @@ CREATE TABLE IF NOT EXISTS public.events (
     driver_id TEXT REFERENCES public.drivers(id) ON DELETE SET NULL,
     driver_name_snapshot TEXT NOT NULL DEFAULT '',
     company_name_snapshot TEXT NOT NULL DEFAULT '',
-    outcome TEXT NOT NULL CHECK (outcome IN ('VIOLATION', 'NO_VIOLATION')),
-    level SMALLINT NOT NULL CHECK (level BETWEEN 1 AND 3),
+    outcome TEXT CHECK (outcome IN ('VIOLATION', 'NO_VIOLATION')),   -- inspections only
+    level SMALLINT CHECK (level BETWEEN 1 AND 3),                     -- inspections only
     notes TEXT NOT NULL DEFAULT '',
     pinned BOOLEAN NOT NULL DEFAULT false,
     created_by TEXT REFERENCES public.staff_profiles(id) ON DELETE SET NULL,
@@ -1914,6 +1914,15 @@ CREATE TABLE IF NOT EXISTS public.events (
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 CREATE INDEX IF NOT EXISTS events_team_idx ON public.events (team_id, occurred_at DESC);
+-- Accidents have no result or level; inspections need both
+ALTER TABLE public.events ALTER COLUMN outcome DROP NOT NULL;
+ALTER TABLE public.events ALTER COLUMN level DROP NOT NULL;
+ALTER TABLE public.events DROP CONSTRAINT IF EXISTS events_inspection_details;
+ALTER TABLE public.events ADD CONSTRAINT events_inspection_details
+    CHECK (kind = 'ACCIDENT' OR (outcome IS NOT NULL AND level IS NOT NULL));
+-- Accidents logged before this had to pick a result and level; they have none
+UPDATE public.events SET outcome = NULL, level = NULL
+WHERE kind = 'ACCIDENT' AND (outcome IS NOT NULL OR level IS NOT NULL);
 
 CREATE OR REPLACE FUNCTION public.events_stamp()
 RETURNS TRIGGER
@@ -1969,6 +1978,12 @@ BEGIN
     END IF;
     IF TG_OP = 'INSERT' AND NEW.driver_id IS NULL THEN
         RAISE EXCEPTION 'Pick the driver the event is about';
+    END IF;
+    IF NEW.kind = 'ACCIDENT' THEN
+        NEW.outcome := NULL;
+        NEW.level := NULL;
+    ELSIF NEW.outcome IS NULL OR NEW.level IS NULL THEN
+        RAISE EXCEPTION 'An inspection needs a result and a level';
     END IF;
     NEW.notes := coalesce(NEW.notes, '');
     RETURN NEW;

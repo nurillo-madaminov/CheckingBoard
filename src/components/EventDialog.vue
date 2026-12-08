@@ -23,12 +23,14 @@
       <div class="two">
         <div class="field">
           <label for="event-driver">Driver</label>
-          <select id="event-driver" ref="driverRef" v-model="form.driverId" class="input" required>
-            <option value="" disabled>Pick a driver…</option>
-            <optgroup v-for="g in driverGroups" :key="g.company.id" :label="g.company.name">
-              <option v-for="d in g.drivers" :key="d.id" :value="d.id">{{ driverLabel(d) }}{{ d.status === 'INACTIVE' ? ' (inactive)' : '' }}</option>
-            </optgroup>
-          </select>
+          <DriverPicker
+            ref="driverRef"
+            v-model="form.driverId"
+            input-id="event-driver"
+            :drivers="sortedDrivers"
+            :companies="companies"
+            :fallback-text="editing && !editing.driver_id ? editing.driver_name_snapshot : ''"
+          />
         </div>
         <div class="field">
           <label for="event-when">Date and time (this computer's clock)</label>
@@ -36,7 +38,8 @@
         </div>
       </div>
 
-      <div class="two">
+      <!-- Inspections only: an accident has no result or level -->
+      <div v-if="form.kind === 'INSPECTION'" class="two">
         <div class="field">
           <span class="field-label" id="event-outcome-label">Result</span>
           <div class="seg" role="radiogroup" aria-labelledby="event-outcome-label">
@@ -79,7 +82,7 @@
       <div v-if="errorMessage" class="cb-error">{{ errorMessage }}</div>
       <div class="cb-dialog-actions">
         <button type="button" class="btn btn-secondary" @click="$emit('close')">Cancel</button>
-        <button type="submit" class="btn btn-primary" :disabled="busy || !canSave">{{ busy ? 'Saving…' : editing ? 'Save changes' : 'Save event' }}</button>
+        <button type="submit" class="btn btn-primary" :disabled="busy">{{ busy ? 'Saving…' : editing ? 'Save changes' : 'Save event' }}</button>
       </div>
     </form>
   </div>
@@ -87,8 +90,8 @@
 
 <script setup>
 import { reactive, ref, computed, onMounted } from 'vue';
+import DriverPicker from './DriverPicker.vue';
 import { EVENT_KINDS, EVENT_OUTCOMES, EVENT_LEVELS, createEvent, updateEvent } from '../services/eventService';
-import { driverLabel } from '../utils/format';
 
 const props = defineProps({
   companies: { type: Array, required: true },
@@ -117,16 +120,17 @@ const errorMessage = ref('');
 const driverRef = ref(null);
 const maxWhen = localInput(new Date(Date.now() + 60 * 60000));
 
-// Drivers by company, in board order
-const driverGroups = computed(() => props.companies
-  .map(company => ({ company, drivers: props.drivers.filter(d => d.companyId === company.id) }))
-  .filter(g => g.drivers.length));
+// Drivers in board order (company by company)
+const sortedDrivers = computed(() => props.companies.flatMap(c => props.drivers.filter(d => d.companyId === c.id)));
 
 // An event whose driver was deleted keeps its saved name; it can still be edited
-const canSave = computed(() => !!(form.driverId || props.editing) && !!form.when);
+const canSave = computed(() => !!(form.driverId || (props.editing && !props.editing.driver_id)) && !!form.when);
 
 async function save() {
-  if (!canSave.value) return;
+  if (!canSave.value) {
+    if (!form.driverId) errorMessage.value = 'Pick a driver from the list: type a unit or name, then click it.';
+    return;
+  }
   busy.value = true;
   errorMessage.value = '';
   try {
@@ -134,8 +138,9 @@ async function save() {
       kind: form.kind,
       occurredAt: new Date(form.when).toISOString(),
       driverId: form.driverId || null,
-      outcome: form.outcome,
-      level: form.level,
+      // An accident has no result or level
+      outcome: form.kind === 'INSPECTION' ? form.outcome : null,
+      level: form.kind === 'INSPECTION' ? form.level : null,
       notes: form.notes
     };
     const row = props.editing ? await updateEvent(props.editing.id, payload) : await createEvent(payload);

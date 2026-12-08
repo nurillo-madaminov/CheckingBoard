@@ -17,7 +17,9 @@
         <circle v-if="!vertical" cx="5" cy="12" r="1.6" /><circle v-if="!vertical" cx="12" cy="12" r="1.6" /><circle v-if="!vertical" cx="19" cy="12" r="1.6" />
       </svg>
     </button>
-    <div v-if="open" class="menu" role="menu" :aria-label="label" @keydown="onMenuKey" @click.stop>
+    <!-- Drawn over the page (not inside the row), so a scrolling table never clips it -->
+    <Teleport to="body">
+    <div v-if="open" ref="menuRef" class="menu" role="menu" :aria-label="label" :style="menuStyle" @keydown="onMenuKey" @click.stop>
       <template v-for="item in items" :key="item.id">
         <div v-if="item.divider" class="divider" role="separator"></div>
         <button
@@ -33,11 +35,15 @@
         </button>
       </template>
     </div>
+    </Teleport>
   </div>
 </template>
 
 <script setup>
 import { ref, nextTick, onUnmounted } from 'vue';
+
+const MENU_GAP = 4;
+const EDGE = 8;
 
 defineProps({
   // [{ id, label, hint?, danger?, disabled? } | { id, divider: true }]
@@ -52,26 +58,57 @@ const emit = defineEmits(['select']);
 const open = ref(false);
 const rootRef = ref(null);
 const buttonRef = ref(null);
+const menuRef = ref(null);
+const menuStyle = ref({});
 
 function onOutside(e) {
-  if (!rootRef.value?.contains(e.target)) close(false);
+  if (!rootRef.value?.contains(e.target) && !menuRef.value?.contains(e.target)) close(false);
+}
+
+// Scrolling or resizing would leave the menu behind its button: close it
+function onMove(e) {
+  if (menuRef.value?.contains(e.target)) return;
+  close(false);
+}
+
+function listen(on) {
+  const fn = on ? 'addEventListener' : 'removeEventListener';
+  document[fn]('mousedown', onOutside);
+  window[fn]('scroll', onMove, true);
+  window[fn]('resize', onMove);
 }
 
 function close(refocus = true) {
   if (!open.value) return;
   open.value = false;
-  document.removeEventListener('mousedown', onOutside);
+  listen(false);
   if (refocus) buttonRef.value?.focus();
 }
 
 function menuItems() {
-  return [...(rootRef.value?.querySelectorAll('.item:not(:disabled)') || [])];
+  return [...(menuRef.value?.querySelectorAll('.item:not(:disabled)') || [])];
+}
+
+// Under the button, right edges lined up; above it when there is no room below
+function place() {
+  const btn = buttonRef.value?.getBoundingClientRect();
+  const menu = menuRef.value;
+  if (!btn || !menu) return;
+  const h = menu.offsetHeight;
+  const w = menu.offsetWidth;
+  const below = window.innerHeight - btn.bottom - MENU_GAP - EDGE;
+  const top = below >= h || btn.top < h + MENU_GAP + EDGE ? btn.bottom + MENU_GAP : btn.top - MENU_GAP - h;
+  const left = Math.min(Math.max(EDGE, btn.right - w), window.innerWidth - w - EDGE);
+  menuStyle.value = { top: `${Math.max(EDGE, top)}px`, left: `${left}px` };
 }
 
 async function openAndFocus(index) {
   if (!open.value) {
+    menuStyle.value = { visibility: 'hidden' };
     open.value = true;
-    document.addEventListener('mousedown', onOutside);
+    listen(true);
+    await nextTick();
+    place();
   }
   await nextTick();
   const list = menuItems();
@@ -106,7 +143,7 @@ function choose(item) {
   emit('select', item.id);
 }
 
-onUnmounted(() => document.removeEventListener('mousedown', onOutside));
+onUnmounted(() => listen(false));
 </script>
 
 <style scoped>
@@ -114,7 +151,7 @@ onUnmounted(() => document.removeEventListener('mousedown', onOutside));
 .more-btn { width: 34px; height: 34px; }
 .more-btn.compact { width: 28px; height: 28px; color: var(--color-neutral-700); }
 .menu {
-  position: absolute; right: 0; top: calc(100% + 4px); z-index: 40; min-width: 220px; padding: 4px 0;
+  position: fixed; z-index: 65; min-width: 220px; padding: 4px 0;
   display: flex; flex-direction: column;
   background: var(--color-neutral-100); border: 1px solid var(--color-divider); box-shadow: var(--shadow-md);
 }
