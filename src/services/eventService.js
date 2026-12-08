@@ -2,7 +2,8 @@ import { supabase } from './supabaseClient';
 
 /**
  * EVENTS: inspections and accidents (public.events).
- *   kind: 'INSPECTION' | 'ACCIDENT', outcome: 'VIOLATION' | 'NO_VIOLATION', level: 1 | 2 | 3
+ *   kind: 'INSPECTION' | 'ACCIDENT'; inspections also have
+ *   outcome: 'VIOLATION' | 'NO_VIOLATION' and level: 1 | 2 | 3 (accidents have neither)
  * The database stamps the team, who logged it and the driver / company names.
  * Anyone in the team logs, edits and pins; managers delete.
  */
@@ -51,8 +52,8 @@ function toRow(e) {
     kind: e.kind,
     occurred_at: e.occurredAt,
     driver_id: e.driverId,
-    outcome: e.outcome,
-    level: Number(e.level),
+    outcome: e.kind === 'ACCIDENT' ? null : e.outcome,
+    level: e.kind === 'ACCIDENT' ? null : Number(e.level),
     notes: (e.notes || '').trim()
   };
 }

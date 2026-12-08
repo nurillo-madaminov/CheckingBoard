@@ -68,14 +68,15 @@
               <span class="strong cb-ellipsis">{{ e.driver_name_snapshot || '—' }}</span>
               <span class="cb-muted small cb-ellipsis">{{ e.company_name_snapshot }}<template v-if="!e.driver_id"> · driver deleted</template></span>
             </div>
-            <div>
+            <div v-if="!e.outcome" class="cb-muted" title="Accidents have no result">—</div>
+            <div v-else>
               <span :class="['outcome-tag', e.outcome === 'VIOLATION' ? 'is-violation' : 'is-clean']">
                 <svg v-if="e.outcome === 'VIOLATION'" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 9v4" /><path d="M12 17h.01" /><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" /></svg>
                 <svg v-else width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5" /></svg>
                 {{ eventOutcomeLabel(e.outcome) }}
               </span>
             </div>
-            <div class="c-level">Level {{ e.level }}</div>
+            <div class="c-level">{{ e.level ? `Level ${e.level}` : '—' }}</div>
             <div class="c-notes" :title="e.notes">{{ e.notes || '—' }}</div>
             <div class="cb-muted cb-ellipsis">{{ e.created_by_name || '—' }}</div>
             <div class="c-menu">
