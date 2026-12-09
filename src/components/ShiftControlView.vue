@@ -139,14 +139,18 @@
     <div class="cb-panel week">
       <div class="week-head">
         <span class="cb-label">Week overview</span>
-        <span class="cb-sub small">One shift per person per day. "Off" is a day off. A shift turned off on a day can't be picked for it. Drag a row by its handle to reorder people.</span>
+        <span class="legend" aria-label="Legend">
+          <span v-for="shift in SHIFTS" :key="shift.code" class="legend-item"><span :class="['swatch', `shift-${shift.code}`]"></span>{{ shift.label }}</span>
+          <span class="legend-item"><span class="swatch is-off"></span>Day off</span>
+        </span>
       </div>
+      <span class="cb-sub small">One shift per person per day. A shift turned off on a day can't be picked for it. Drag a row by its handle to reorder people.</span>
       <div class="week-scroll cb-scroll">
         <table class="week-table">
           <thead>
             <tr>
               <th class="col-name">Person</th>
-              <th v-for="day in WEEKDAYS" :key="day.iso" :class="{ 'is-selected': day.iso === selectedIso }">
+              <th v-for="day in WEEKDAYS" :key="day.iso" :class="['col-day', { 'is-selected': day.iso === selectedIso, 'is-weekend': day.iso >= 6 }]">
                 <button type="button" class="th-btn" :title="`Edit ${day.label}`" @click="selectedIso = day.iso">{{ day.short }}</button>
               </th>
               <th class="col-days">Days</th>
@@ -188,9 +192,9 @@
                   <span class="cb-ellipsis">{{ member.displayName }}</span>
                 </span>
               </td>
-              <td v-for="day in WEEKDAYS" :key="day.iso" :class="{ 'is-selected': day.iso === selectedIso }">
+              <td v-for="day in WEEKDAYS" :key="day.iso" :class="['col-day', { 'is-selected': day.iso === selectedIso }]">
                 <select
-                  :class="['input', 'cell', { 'is-off': !draft[member.id]?.[day.iso] }]"
+                  :class="['input', 'cell', draft[member.id]?.[day.iso] ? `shift-${draft[member.id][day.iso]}` : 'is-off']"
                   :value="draft[member.id]?.[day.iso] || ''"
                   :aria-label="`${member.displayName} on ${day.label}`"
                   @change="setShift(member.id, day.iso, $event.target.value)"
@@ -199,10 +203,24 @@
                   <option v-for="shift in SHIFTS" :key="shift.code" :value="shift.code" :disabled="hoursDraft[shift.code][day.iso].off">{{ shift.label }}</option>
                 </select>
               </td>
-              <td class="col-days">{{ workDays(member.id) }}</td>
+              <td class="col-days" :title="`${workDays(member.id)} work days, ${7 - workDays(member.id)} days off`">{{ workDays(member.id) }}<span class="of">/7</span></td>
             </tr>
             <tr v-if="!activeMembers.length"><td :colspan="9" class="cb-sub">No team members yet.</td></tr>
           </tbody>
+          <!-- Head count per day: who works, split by shift, and who is off -->
+          <tfoot v-if="activeMembers.length">
+            <tr>
+              <td class="col-name foot-label">Working</td>
+              <td v-for="day in dayTabs" :key="day.iso" :class="['col-day', { 'is-selected': day.iso === selectedIso }]">
+                <span class="foot-total">{{ day.working }}</span>
+                <span class="foot-split">
+                  <span v-for="shift in SHIFTS" :key="shift.code" v-show="day.byShift[shift.code]" class="foot-shift" :title="`${day.byShift[shift.code]} on ${shift.label}`"><span :class="['swatch', 'sm', `shift-${shift.code}`]"></span>{{ day.byShift[shift.code] }}</span>
+                </span>
+                <span v-if="day.off" class="foot-off">{{ day.off }} off</span>
+              </td>
+              <td class="col-days"></td>
+            </tr>
+          </tfoot>
         </table>
       </div>
       <span class="cb-sub small">Actions are credited to the shift their author is scheduled on that day; on a day off they are placed by the clock (where shifts overlap, the one that started first counts). A shift ending at or before its start time ends the next day.</span>
@@ -503,7 +521,8 @@ const dayTabs = computed(() => WEEKDAYS.map(d => ({
   ...d,
   working: activeMembers.value.filter(m => draft[m.id]?.[d.iso]).length,
   off: activeMembers.value.filter(m => countsForDaysOff(m) && !draft[m.id]?.[d.iso]).length,
-  shifts: runningCount(d.iso)
+  shifts: runningCount(d.iso),
+  byShift: Object.fromEntries(SHIFTS.map(s => [s.code, activeMembers.value.filter(m => draft[m.id]?.[d.iso] === s.code).length]))
 })));
 
 // Is this shift's run of the selected day on the clock right now?
@@ -673,8 +692,44 @@ th.col-days { font-family: inherit; font-size: 11px; }
 .week-table tr.is-dragging { opacity: 0.4; }
 .week-table tr.drop-before td { box-shadow: inset 0 2px 0 var(--color-accent); }
 .week-table tr.drop-after td { box-shadow: inset 0 -2px 0 var(--color-accent); }
-.cell { min-height: 32px; min-width: 84px; padding: 4px 24px 4px 8px; font-size: 13px; background-color: var(--color-bg); background-position: right 7px center; }
-.cell.is-off { background-color: transparent; color: var(--color-neutral-600); border-style: dashed; }
+/* Shift colours: one steel hue, light to dark through the day (as in Statistics).
+   A working day is a solid block; a day off is pale and hatched, so the week reads at a glance. */
+.shift-MORNING { --cell-bg: var(--color-accent-300); --cell-fg: var(--color-accent-900); --cell-line: var(--color-accent-500); }
+.shift-AFTERNOON { --cell-bg: var(--color-accent-500); --cell-fg: #fff; --cell-line: var(--color-accent-600); }
+.shift-NIGHT { --cell-bg: var(--color-accent-800); --cell-fg: #fff; --cell-line: var(--color-accent-900); }
+.cell {
+  width: 100%; min-height: 34px; min-width: 84px; padding: 4px 24px 4px 8px; font-size: 13px; font-weight: 600;
+  background-color: var(--cell-bg); color: var(--cell-fg); border-color: var(--cell-line);
+  background-position: right 7px center;
+}
+.cell:hover { border-color: var(--color-text); }
+.cell.shift-AFTERNOON, .cell.shift-NIGHT {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23ffffff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+}
+.cell.is-off, .swatch.is-off {
+  font-weight: 400; font-style: italic; color: var(--color-neutral-600); border-style: dashed; border-color: var(--color-neutral-400);
+  background-color: var(--color-neutral-100);
+}
+.cell.is-off {
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%237a7a7d' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E"),
+    repeating-linear-gradient(135deg, transparent 0 6px, var(--color-hairline) 6px 7px);
+  background-repeat: no-repeat, repeat; background-position: right 7px center, 0 0; background-size: 12px, auto;
+}
+.swatch.is-off { background-image: repeating-linear-gradient(135deg, transparent 0 3px, var(--color-divider) 3px 4px); }
+.col-day { min-width: 92px; }
+th.is-weekend .th-btn { color: var(--color-accent-700); }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-left: auto; font-size: 12px; color: var(--color-neutral-700); }
+.legend-item { display: inline-flex; align-items: center; gap: 6px; }
+.swatch { display: inline-block; width: 14px; height: 14px; background: var(--cell-bg); border: 1px solid var(--cell-line); flex-shrink: 0; }
+.swatch.sm { width: 9px; height: 9px; }
+.col-days .of { font-family: var(--font-body); font-size: 11px; color: var(--color-neutral-500); margin-left: 1px; }
+.week-table tfoot td { border-top: 1px solid var(--color-divider); border-bottom: 0; padding-top: 8px; vertical-align: top; }
+.foot-label { font-size: 11px; font-weight: 500; letter-spacing: 0.08em; text-transform: uppercase; color: var(--color-neutral-700); }
+.foot-total { font-family: var(--font-heading); font-size: 16px; margin-right: 6px; }
+.foot-split { display: inline-flex; flex-wrap: wrap; gap: 2px 8px; font-size: 11px; color: var(--color-neutral-700); }
+.foot-shift { display: inline-flex; align-items: center; gap: 3px; }
+.foot-off { display: block; font-size: 11px; font-style: italic; color: var(--color-neutral-600); margin-top: 2px; }
 
 @media (max-width: 1400px) { .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 1100px) {
