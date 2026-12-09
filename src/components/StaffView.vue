@@ -4,11 +4,11 @@
     <div class="cb-page-head">
       <div class="title-block">
         <h2 class="cb-title">Staff</h2>
-        <span class="cb-sub">{{ activeCount }} active {{ activeCount === 1 ? 'member' : 'members' }} · who is in, who works when, attendance and accounts</span>
+        <span class="cb-sub">{{ activeCount }} active {{ activeCount === 1 ? 'member' : 'members' }} · attendance, who works when and accounts</span>
       </div>
       <div class="cb-spacer"></div>
       <div id="page-actions" class="cb-head-actions">
-        <button v-if="tab === 'today'" type="button" class="btn btn-primary" @click="showMessage = true">
+        <button v-if="tab === 'attendance'" type="button" class="btn btn-primary" @click="showMessage = true">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 2 11 13" /><path d="M22 2 15 22l-4-9-9-4z" /></svg>
           Message staff
         </button>
@@ -29,9 +29,8 @@
       </button>
     </div>
 
-    <TodayView v-if="tab === 'today'" embedded :refreshKey="refreshKey" />
+    <AttendanceView v-if="tab === 'attendance'" :refreshKey="refreshKey" />
     <ShiftControlView v-else-if="tab === 'schedule'" @saved="emit('saved', { title: 'Shift schedule saved', message: 'New actions use the updated shifts' })" />
-    <AttendanceView v-else-if="tab === 'attendance'" :refreshKey="refreshKey" />
     <TeamMembers v-else />
 
     <MessageStaffDialog v-if="showMessage" @close="showMessage = false" @sent="onSent" />
@@ -40,7 +39,6 @@
 
 <script setup>
 import { ref, computed } from 'vue';
-import TodayView from './TodayView.vue';
 import ShiftControlView from './ShiftControlView.vue';
 import AttendanceView from './AttendanceView.vue';
 import TeamMembers from './TeamMembers.vue';
@@ -53,11 +51,10 @@ defineProps({
 });
 const emit = defineEmits(['saved', 'error']);
 
-// Today first: it is what you look at during a shift
+// Attendance first (today is in it): it is what you look at during a shift
 const TABS = [
-  { id: 'today', label: 'Today' },
-  { id: 'schedule', label: 'Schedule' },
   { id: 'attendance', label: 'Attendance' },
+  { id: 'schedule', label: 'Schedule' },
   { id: 'members', label: 'Members' }
 ];
 
@@ -66,9 +63,9 @@ const TAB_KEY = 'checkingboard_staff_tab';
 function savedTab() {
   try {
     const t = localStorage.getItem(TAB_KEY);
-    return TABS.some(x => x.id === t) ? t : 'today';
+    return TABS.some(x => x.id === t) ? t : 'attendance';
   } catch (e) {
-    return 'today';
+    return 'attendance';
   }
 }
 const tab = ref(savedTab());

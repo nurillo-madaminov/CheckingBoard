@@ -162,6 +162,12 @@ function shiftRun(code, day, hours = hoursOn(code, day)) {
   };
 }
 
+// The run of a shift on a work day ({ code, day, start, end }); null when the shift is turned off that day
+export function shiftRunOn(code, day) {
+  const hours = hoursOn(code, day);
+  return hours.off ? null : shiftRun(code, day, hours);
+}
+
 // How far a moment is from a run, in ms: 0 inside [start, end); the end itself
 // already belongs to the next shift
 function runDistance(run, now) {

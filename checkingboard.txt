@@ -992,3 +992,21 @@ Whenever any new feature, column, setting, or database change is added to this
 project, this checkingboard.txt file MUST be updated with the feature description,
 schema modifications, and usage instructions.
 ================================================================================
+
+--------------------------------------------------------------------------------
+STAFF -> ATTENDANCE WEEK GRID (December 2026)
+--------------------------------------------------------------------------------
+- The Staff page has three tabs: Attendance, Schedule, Members. The separate Today
+  and Attendance tabs were merged into Attendance (TodayView.vue stays as the
+  managers' phone Today tab).
+- Attendance (AttendanceView.vue) is a grid like Schedule's week overview: one row
+  per person who checks in (schedule order), one column per day Monday - Sunday
+  (◀ ▶ for earlier weeks, today highlighted). Each cell shows the shift and:
+  on time (light steel, in-out times), late (red, "Late Xm"), missed (red dashed,
+  "No check-in" / "Not in"), in now (dark steel), upcoming / due (white, "Starts" /
+  "Due by" start + late rule), day off (hatched). Clicking a cell shows its times in
+  Tashkent and US Eastern and the distance from the office.
+- Columns On time / Late / Missed per person; a bottom row per day shows checked in
+  out of expected, late and missed ("N planned" for days ahead). Days off and
+  missed shifts follow the current weekly schedule. Message staff is on this tab.
+
