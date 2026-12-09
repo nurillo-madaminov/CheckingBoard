@@ -2,7 +2,7 @@
   <!-- A tab of the Staff page: who came in, late or missed, for a whole week at a glance -->
   <div class="attendance">
     <div class="att-head">
-      <span class="cb-sub">{{ weekLabel }} · times in Tashkent · late = more than {{ lateAfter }} min after the start (Settings) · updates live</span>
+      <span class="cb-sub">{{ weekLabel }} · Tashkent time</span>
       <div class="cb-spacer"></div>
       <div class="stepper">
         <button type="button" class="btn btn-ghost btn-icon step" title="Previous week" @click="shiftWeek(-1)">
@@ -21,7 +21,7 @@
 
     <div class="cb-panel week">
       <div class="legend" aria-label="Legend">
-        <span v-for="l in LEGEND" :key="l.state" class="legend-item"><span :class="['swatch', `is-${l.state}`]"></span>{{ l.label }}</span>
+        <span v-for="l in LEGEND" :key="l.state" class="legend-item" :title="l.state === 'late' ? `More than ${lateAfter} min after the start (set in Settings)` : ''"><span :class="['swatch', `is-${l.state}`]"></span>{{ l.label }}</span>
       </div>
 
       <div class="week-scroll cb-scroll">
@@ -33,7 +33,6 @@
                 <span class="th-day">{{ d.short }}</span>
                 <span class="th-date">{{ d.dateLabel }}</span>
               </th>
-              <th class="col-num" title="Shifts checked in on time">On time</th>
               <th class="col-num" title="Shifts checked in late">Late</th>
               <th class="col-num" title="Scheduled shifts with no check-in">Missed</th>
             </tr>
@@ -54,31 +53,22 @@
                   :title="c.title"
                   @click="pick(row, c)"
                 >
-                  <span class="cell-top">{{ c.shiftLabel }}<span v-if="c.extra" class="cell-extra">+{{ c.extra }}</span></span>
-                  <span class="cell-main">{{ c.main }}</span>
+{{ c.short }}
                 </button>
-                <span v-else class="cell is-off" :title="`${row.name}: day off`"><span class="cell-main">Off</span></span>
+                <span v-else class="cell is-off" :title="`${row.name}: day off`"></span>
               </td>
-              <td class="col-num">{{ row.onTime || '—' }}</td>
               <td :class="['col-num', { 'is-signal': row.late }]">{{ row.late || '—' }}</td>
               <td :class="['col-num', { 'is-signal': row.missed }]">{{ row.missed || '—' }}</td>
             </tr>
-            <tr v-if="!grid.length && !isLoading"><td :colspan="11" class="empty">Nobody who checks in is on the schedule yet. Plan the week in Schedule.</td></tr>
+            <tr v-if="!grid.length && !isLoading"><td :colspan="10" class="empty">Nobody who checks in is on the schedule yet. Plan the week in Schedule.</td></tr>
           </tbody>
           <!-- Per day: who is in out of who is expected, late and missed -->
           <tfoot v-if="grid.length">
             <tr>
               <td class="col-name foot-label">Checked in</td>
               <td v-for="t in dayTotals" :key="t.date" :class="['col-day', { 'is-today': t.date === today }]">
-                <span v-if="t.date > today && t.expected" class="foot-note">{{ t.expected }} planned</span>
-                <template v-else-if="t.expected || t.in">
-                  <span class="foot-total">{{ t.in }}<span class="of">/{{ t.expected }}</span></span>
-                  <span v-if="t.late" class="foot-note is-signal">{{ t.late }} late</span>
-                  <span v-if="t.missed" class="foot-note is-signal">{{ t.missed }} missed</span>
-                </template>
-                <span v-else class="foot-note">—</span>
+                <span v-if="t.date <= today && (t.expected || t.in)" class="foot-total">{{ t.in }}<span class="of">/{{ t.expected }}</span></span>
               </td>
-              <td class="col-num">{{ totals.onTime }}</td>
               <td :class="['col-num', { 'is-signal': totals.late }]">{{ totals.late }}</td>
               <td :class="['col-num', { 'is-signal': totals.missed }]">{{ totals.missed }}</td>
             </tr>
@@ -102,7 +92,6 @@
           <div v-if="d.dist"><span class="k">From office</span><span>{{ d.dist }}</span></div>
         </div>
       </div>
-      <span v-else class="cb-sub small">Pick a day to see its check-in and check-out times (also in US Eastern) and the distance from the office. "Off" follows the current schedule.</span>
     </div>
   </div>
 </template>
@@ -127,10 +116,10 @@ const LEGEND = [
   { state: 'ontime', label: 'On time' },
   { state: 'late', label: 'Late' },
   { state: 'missed', label: 'Missed' },
-  { state: 'in', label: 'In now' },
-  { state: 'due', label: 'Upcoming / due' },
   { state: 'off', label: 'Day off' }
 ];
+// The one word (or time) a cell shows; the rest is in its tooltip and the detail below
+const SHORT = { ontime: '✓', in: 'In', late: 'Late', missed: 'Missed' };
 
 const now = ref(new Date());
 const records = ref([]);
@@ -213,7 +202,11 @@ function cellOf(person, date) {
 }
 
 const grid = computed(() => roster.value.map(p => {
-  const cells = days.value.map(d => cellOf(p, d.date));
+  const cells = days.value.map(d => {
+    const c = cellOf(p, d.date);
+    const short = c.state === 'due' ? (c.main.startsWith('Due') ? 'Due' : formatTashkentClock(c.run.start)) : SHORT[c.state] || '';
+    return { ...c, short };
+  });
   return {
     id: p.id,
     name: p.displayName,
@@ -320,11 +313,12 @@ onUnmounted(() => clearInterval(timer));
 .swatch { display: inline-block; width: 14px; height: 14px; border: 1px solid; flex-shrink: 0; }
 
 .week-scroll { overflow-x: auto; }
-.week-table { width: 100%; min-width: 980px; border-collapse: collapse; font-size: 13px; }
-.week-table th, .week-table td { padding: 4px; border-bottom: 1px solid var(--color-hairline); text-align: left; vertical-align: middle; }
+.week-table { width: 100%; min-width: 760px; border-collapse: collapse; font-size: 13px; }
+.week-table th, .week-table td { padding: 5px 4px; border-bottom: 1px solid var(--color-hairline); text-align: left; vertical-align: middle; }
 .week-table th { font-size: 11px; font-weight: 500; letter-spacing: 0.08em; text-transform: uppercase; color: var(--color-neutral-700); border-bottom-color: var(--color-divider); }
 .week-table tbody tr:last-child td { border-bottom: 0; }
 .week-table .is-today { background: var(--color-accent-100); }
+th.col-day { text-align: center; }
 .th-day { display: block; }
 .th-date { display: block; font-size: 10px; letter-spacing: 0.04em; color: var(--color-neutral-600); text-transform: none; }
 th.is-weekend .th-day { color: var(--color-accent-700); }
@@ -332,21 +326,18 @@ th.is-today .th-date::after { content: ' · today'; color: var(--color-accent-70
 .col-name { width: 200px; max-width: 200px; position: sticky; left: 0; z-index: 1; background: var(--color-neutral-100); }
 .person { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 14px; }
 .avatar { width: 26px; height: 26px; font-size: 10px; flex-shrink: 0; }
-.col-day { min-width: 104px; }
+.col-day { min-width: 76px; }
 .col-num { width: 62px; text-align: right !important; font-family: var(--font-heading); font-size: 16px; padding-right: 8px !important; }
 th.col-num { font-family: inherit; font-size: 11px; }
 .is-signal { color: var(--color-signal); }
 
 /* A cell: shift on top, what happened below. Colour carries the state. */
 .cell {
-  width: 100%; min-height: 42px; display: flex; flex-direction: column; justify-content: center; gap: 1px;
-  padding: 4px 8px; border: 1px solid; font: inherit; text-align: left; cursor: pointer;
+  width: 100%; height: 36px; display: flex; align-items: center; justify-content: center;
+  padding: 0 6px; border: 1px solid; font: inherit; font-size: 13px; font-weight: 600; white-space: nowrap; cursor: pointer;
 }
 button.cell:hover { border-color: var(--color-text); }
 .cell.is-picked { outline: 2px solid var(--color-text); outline-offset: 1px; }
-.cell-top { font-size: 10px; letter-spacing: 0.06em; text-transform: uppercase; opacity: 0.85; }
-.cell-extra { margin-left: 4px; font-weight: 600; }
-.cell-main { font-size: 13px; font-weight: 600; white-space: nowrap; }
 
 .is-ontime { background: var(--color-accent-300); color: var(--color-accent-900); border-color: var(--color-accent-500); }
 .is-in { background: var(--color-accent-700); color: #fff; border-color: var(--color-accent-800); }
@@ -355,22 +346,18 @@ button.cell:hover { border-color: var(--color-text); }
   color: var(--color-signal); border-color: var(--color-signal); border-style: dashed;
   background: color-mix(in srgb, var(--color-signal) 10%, var(--color-bg));
 }
-.is-due { background: var(--color-bg); color: var(--color-neutral-800); border-color: var(--color-neutral-400); }
-.cell.is-due .cell-main { font-weight: 500; }
+.is-due { background: transparent; color: var(--color-neutral-600); border-color: var(--color-neutral-300); font-weight: 400 !important; }
 .is-off {
   color: var(--color-neutral-600); border-style: dashed; border-color: var(--color-neutral-400);
   background: var(--color-neutral-100) repeating-linear-gradient(135deg, transparent 0 6px, var(--color-hairline) 6px 7px);
 }
 .cell.is-off { cursor: default; }
-.cell.is-off .cell-main { font-weight: 400; font-style: italic; }
 .swatch.is-off { background-image: repeating-linear-gradient(135deg, transparent 0 3px, var(--color-divider) 3px 4px); }
 
 .week-table tfoot td { border-top: 1px solid var(--color-divider); border-bottom: 0; padding-top: 8px; vertical-align: top; }
 .foot-label { font-size: 11px; font-weight: 500; letter-spacing: 0.08em; text-transform: uppercase; color: var(--color-neutral-700); }
-.foot-total { display: block; font-family: var(--font-heading); font-size: 16px; }
+.foot-total { display: block; text-align: center; font-family: var(--font-heading); font-size: 16px; }
 .foot-total .of { font-family: var(--font-body); font-size: 11px; color: var(--color-neutral-500); margin-left: 1px; }
-.foot-note { display: block; font-size: 11px; color: var(--color-neutral-600); }
-.foot-note.is-signal { color: var(--color-signal); }
 .empty { padding: 28px; text-align: center; font-size: 14px; color: var(--color-neutral-700); }
 
 .detail { border: 1px solid var(--color-divider); background: var(--color-bg); padding: 10px 14px; display: flex; flex-direction: column; gap: 8px; }

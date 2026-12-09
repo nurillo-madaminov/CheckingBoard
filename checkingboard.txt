@@ -1001,12 +1001,13 @@ STAFF -> ATTENDANCE WEEK GRID (December 2026)
   managers' phone Today tab).
 - Attendance (AttendanceView.vue) is a grid like Schedule's week overview: one row
   per person who checks in (schedule order), one column per day Monday - Sunday
-  (◀ ▶ for earlier weeks, today highlighted). Each cell shows the shift and:
-  on time (light steel, in-out times), late (red, "Late Xm"), missed (red dashed,
-  "No check-in" / "Not in"), in now (dark steel), upcoming / due (white, "Starts" /
-  "Due by" start + late rule), day off (hatched). Clicking a cell shows its times in
-  Tashkent and US Eastern and the distance from the office.
-- Columns On time / Late / Missed per person; a bottom row per day shows checked in
-  out of expected, late and missed ("N planned" for days ahead). Days off and
-  missed shifts follow the current weekly schedule. Message staff is on this tab.
+  (◀ ▶ for earlier weeks, today highlighted). Kept simple: each cell shows one
+  word or time only: ✓ on time (light steel), Late (red), Missed (red dashed),
+  In (dark steel, in now), Due (until start + late rule), the start time in grey
+  for shifts ahead, and a blank hatched box for a day off. Hovering a cell gives a
+  one-line summary; clicking it shows the shift, times in Tashkent and US Eastern,
+  late minutes and the distance from the office.
+- Columns Late / Missed per person; a bottom row shows checked in out of expected
+  for each day up to today. Days off and missed shifts follow the current weekly
+  schedule. Message staff is on this tab.
 
