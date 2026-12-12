@@ -83,7 +83,7 @@
         <span class="cb-avatar me-avatar">{{ myInitials }}</span>
         <span class="me-text fade">
           <span class="cb-ellipsis me-name">{{ currentUser?.displayName }}</span>
-          <span class="dim small me-role">{{ roleLabel(currentUser?.role) }} · My account</span>
+          <span class="cb-ellipsis dim small me-role">{{ roleLabel(currentUser?.role) }}</span>
         </span>
       </button>
       <!-- Light / dark mode (Device / Light / Dark is in My account) -->
@@ -252,7 +252,7 @@ const onlineStaff = computed(() => {
 .me-btn:hover, .signout:hover { background: var(--color-accent-800); }
 .me-btn.is-on { background: var(--color-accent-800); box-shadow: inset 2px 0 0 var(--color-accent-400); }
 .me-avatar { width: 32px; height: 32px; font-size: 13px; }
-.me-text { display: flex; flex-direction: column; min-width: 0; line-height: 1.2; }
+.me-text { display: flex; flex-direction: column; min-width: 0; overflow: hidden; line-height: 1.2; }
 .me-name { font-size: 13px; font-weight: 500; }
 .me-role { text-transform: capitalize; }
 .signout {
@@ -303,7 +303,7 @@ const onlineStaff = computed(() => {
 
 /* Me: the theme and sign-out buttons sit right of the name, and stack above the avatar when closed */
 .me { position: relative; padding: 10px 8px 10px 14px; transition: padding-top var(--ease); }
-.me-btn { padding: 0; margin-right: 66px; }
+.me-btn { padding: 0; margin-right: 72px; }
 .side.is-collapsed .me { padding-top: 86px; }
 .side.is-collapsed .me-btn { flex: none; width: 32px; overflow: hidden; margin-right: 0; }
 .signout { position: absolute; top: 10px; left: calc(var(--side-w) - 40px); transition: left var(--ease), top var(--ease); }
