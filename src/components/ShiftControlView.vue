@@ -18,7 +18,7 @@
         type="button"
         role="tab"
         :aria-selected="day.iso === selectedIso"
-        :class="['day-tab', { 'is-on': day.iso === selectedIso, 'is-today': day.iso === todayIso }]"
+        :class="['day-tab', { 'is-on cb-chrome': day.iso === selectedIso, 'is-today': day.iso === todayIso }]"
         @click="selectedIso = day.iso"
       >
         <span class="day-name"><span class="day-long">{{ day.label }}</span><span class="day-short">{{ day.short }}</span></span>
@@ -50,7 +50,7 @@
     <!-- The selected day: each shift's hours and people -->
     <div class="cards">
       <div v-for="shift in SHIFTS" :key="shift.code" :class="['cb-panel', 'card', { 'is-off': isOff(shift.code) }]">
-        <div :class="['card-head', { 'is-on': isOnDuty(shift.code) }]">
+        <div :class="['card-head', { 'is-on cb-chrome': isOnDuty(shift.code) }]">
           <div class="card-title-row">
             <span class="card-title">{{ shift.label }}</span>
             <span v-if="isOnDuty(shift.code)" class="duty">On duty now</span>
@@ -695,17 +695,15 @@ th.col-days { font-family: inherit; font-size: 11px; }
 /* Shift colours: one steel hue, light to dark through the day (as in Statistics).
    A working day is a solid block; a day off is pale and hatched, so the week reads at a glance. */
 .shift-MORNING { --cell-bg: var(--color-accent-300); --cell-fg: var(--color-accent-900); --cell-line: var(--color-accent-500); }
-.shift-AFTERNOON { --cell-bg: var(--color-accent-500); --cell-fg: #fff; --cell-line: var(--color-accent-600); }
-.shift-NIGHT { --cell-bg: var(--color-accent-800); --cell-fg: #fff; --cell-line: var(--color-accent-900); }
+.shift-AFTERNOON { --cell-bg: var(--color-accent-500); --cell-fg: var(--color-bg); --cell-line: var(--color-accent-600); }
+.shift-NIGHT { --cell-bg: var(--color-accent-800); --cell-fg: var(--color-bg); --cell-line: var(--color-accent-900); }
 .cell {
   width: 100%; min-height: 34px; min-width: 84px; padding: 4px 24px 4px 8px; font-size: 13px; font-weight: 600;
   background-color: var(--cell-bg); color: var(--cell-fg); border-color: var(--cell-line);
   background-position: right 7px center;
 }
 .cell:hover { border-color: var(--color-text); }
-.cell.shift-AFTERNOON, .cell.shift-NIGHT {
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23ffffff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
-}
+.cell.shift-AFTERNOON, .cell.shift-NIGHT { background-image: var(--chevron-on-fill); }
 .cell.is-off, .swatch.is-off {
   font-weight: 400; font-style: italic; color: var(--color-neutral-600); border-style: dashed; border-color: var(--color-neutral-400);
   background-color: var(--color-neutral-100);

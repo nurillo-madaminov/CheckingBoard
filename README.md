@@ -52,7 +52,7 @@ The sidebar has six sections, most used first:
 | **Staff** | Attendance (a simple week grid: ✓ on time, late, missed or in now per person per day, ◀ ▶ for earlier weeks), Schedule, Members (managers and supervisors can deactivate or delete). *Message staff* sends an alert to everyone, a shift or one person. | Managers, supervisors |
 | **Reports** | Activity (every action record) and Statistics; a day in Statistics opens its records. | Everyone (Statistics: managers) |
 | **Events** | Inspections and accidents: driver, violation / no violation, level 1-3, notes. Pin a row to keep it at the top. Managers delete. | Everyone |
-| **Settings** | My account, Attendance rules (late after, reminders), Office location, Extensions. | Everyone (rules and office: managers) |
+| **Settings** | My account (with light / dark mode), Attendance rules (late after, reminders), Office location, Extensions. | Everyone (rules and office: managers) |
 
 Every page has the same layout: title and its one primary action at the top right, then tabs or
 filters, then the content. Board shortcuts: ↑ ↓ move, C check, E edit, / search, Esc clear.

@@ -1,7 +1,7 @@
 <template>
   <div class="login">
     <!-- Brand panel -->
-    <div class="hero">
+    <div class="hero cb-chrome">
       <div class="hero-brand">
         <span class="hero-mark">CB</span>
         <span class="hero-name">CheckingBoard</span>

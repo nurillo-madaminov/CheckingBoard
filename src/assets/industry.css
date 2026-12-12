@@ -47,6 +47,137 @@
   --shadow-lg: 0 12px 32px color-mix(in srgb, #2b2b2d 22%, transparent);
 }
 
+/* ---------- dark mode ----------
+   Same tokens, darker values: the neutral and accent scales are mirrored (100 is the
+   darkest), so "light background + dark text" pairs stay readable without changes in the
+   components. The theme comes from the data-theme attribute on <html> (set from the
+   person's choice in Profile, see services/themeService.js); with no choice it follows
+   the device. */
+:root {
+  --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%235d5d60' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  --chevron-on-fill: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23ffffff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  --chevron-sm: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 24 24' fill='none' stroke='%232c455d' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  --chevron-sm-on-fill: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 24 24' fill='none' stroke='%23f2f2f3' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  color-scheme: light;
+}
+:root[data-theme="dark"] {
+  --color-bg: #1b1d20;
+  --color-surface: #131517;
+  --color-text: #e4e6e8;
+  --color-accent: #7ea4c9;
+  --color-divider: color-mix(in srgb, #e4e6e8 16%, transparent);
+  --color-hairline: color-mix(in srgb, #e4e6e8 8%, transparent);
+
+  --color-neutral-100: #212428;
+  --color-neutral-200: #2b2f33;
+  --color-neutral-300: #3a3e43;
+  --color-neutral-400: #4f5459;
+  --color-neutral-500: #6b7076;
+  --color-neutral-600: #898e94;
+  --color-neutral-700: #a6aaaf;
+  --color-neutral-800: #c4c7cb;
+  --color-neutral-900: #e0e2e5;
+
+  --color-accent-100: #1b2734;
+  --color-accent-200: #23364b;
+  --color-accent-300: #2e4865;
+  --color-accent-400: #3e5f82;
+  --color-accent-500: #567ba1;
+  --color-accent-600: #7096bb;
+  --color-accent-700: #96b6d6;
+  --color-accent-800: #bad3eb;
+  --color-accent-900: #dcebf9;
+
+  --color-signal: #d0634d;
+  --color-signal-soft: #5c2b23;
+
+  --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.45);
+  --shadow-md: 0 3px 10px rgb(0 0 0 / 0.5);
+  --shadow-lg: 0 12px 32px rgb(0 0 0 / 0.6);
+
+  --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23a6aaaf' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  --chevron-on-fill: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%231b1d20' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  --chevron-sm: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 24 24' fill='none' stroke='%23bad3eb' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  --chevron-sm-on-fill: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 24 24' fill='none' stroke='%231b1d20' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  color-scheme: dark;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+  --color-bg: #1b1d20;
+  --color-surface: #131517;
+  --color-text: #e4e6e8;
+  --color-accent: #7ea4c9;
+  --color-divider: color-mix(in srgb, #e4e6e8 16%, transparent);
+  --color-hairline: color-mix(in srgb, #e4e6e8 8%, transparent);
+
+  --color-neutral-100: #212428;
+  --color-neutral-200: #2b2f33;
+  --color-neutral-300: #3a3e43;
+  --color-neutral-400: #4f5459;
+  --color-neutral-500: #6b7076;
+  --color-neutral-600: #898e94;
+  --color-neutral-700: #a6aaaf;
+  --color-neutral-800: #c4c7cb;
+  --color-neutral-900: #e0e2e5;
+
+  --color-accent-100: #1b2734;
+  --color-accent-200: #23364b;
+  --color-accent-300: #2e4865;
+  --color-accent-400: #3e5f82;
+  --color-accent-500: #567ba1;
+  --color-accent-600: #7096bb;
+  --color-accent-700: #96b6d6;
+  --color-accent-800: #bad3eb;
+  --color-accent-900: #dcebf9;
+
+  --color-signal: #d0634d;
+  --color-signal-soft: #5c2b23;
+
+  --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.45);
+  --shadow-md: 0 3px 10px rgb(0 0 0 / 0.5);
+  --shadow-lg: 0 12px 32px rgb(0 0 0 / 0.6);
+
+  --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23a6aaaf' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  --chevron-on-fill: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%231b1d20' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  --chevron-sm: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 24 24' fill='none' stroke='%23bad3eb' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  --chevron-sm-on-fill: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 24 24' fill='none' stroke='%231b1d20' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  color-scheme: dark;
+  }
+}
+/* Navy chrome stays navy in dark mode */
+:root[data-theme="dark"] .cb-chrome {
+  --color-bg: #f2f2f3;
+  --color-text: #1d1f20;
+  --color-accent: #5980a6;
+  --color-neutral-600: #7a7a7d;
+  --color-accent-100: #eef6ff;
+  --color-accent-200: #d6ebff;
+  --color-accent-300: #b5d9fd;
+  --color-accent-400: #94bce3;
+  --color-accent-500: #749dc4;
+  --color-accent-600: #597ea3;
+  --color-accent-700: #416180;
+  --color-accent-800: #2c455d;
+  --color-accent-900: #1d2d3d;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .cb-chrome {
+  --color-bg: #f2f2f3;
+  --color-text: #1d1f20;
+  --color-accent: #5980a6;
+  --color-neutral-600: #7a7a7d;
+  --color-accent-100: #eef6ff;
+  --color-accent-200: #d6ebff;
+  --color-accent-300: #b5d9fd;
+  --color-accent-400: #94bce3;
+  --color-accent-500: #749dc4;
+  --color-accent-600: #597ea3;
+  --color-accent-700: #416180;
+  --color-accent-800: #2c455d;
+  --color-accent-900: #1d2d3d;
+  }
+}
+
 html, body, #app { height: 100%; }
 body {
   margin: 0;
@@ -114,7 +245,7 @@ textarea.input { min-height: 60px; resize: vertical; }
 select.input {
   appearance: none; -webkit-appearance: none; cursor: pointer;
   padding-right: 32px; text-overflow: ellipsis; white-space: nowrap;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%235d5d60' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-image: var(--chevron);
   background-repeat: no-repeat; background-position: right 10px center; background-size: 12px;
 }
 
