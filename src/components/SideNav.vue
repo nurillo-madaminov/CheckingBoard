@@ -1,5 +1,5 @@
 <template>
-  <aside :class="['side', 'cb-scroll', { 'is-collapsed': collapsed }]">
+  <aside :class="['side', 'cb-chrome', 'cb-scroll', { 'is-collapsed': collapsed }]">
     <!-- Brand + open / close -->
     <div class="brand">
       <span class="brand-mark">CB</span>
@@ -86,6 +86,11 @@
           <span class="dim small me-role">{{ roleLabel(currentUser?.role) }} · My account</span>
         </span>
       </button>
+      <!-- Light / dark mode (Device / Light / Dark is in My account) -->
+      <button class="signout theme-btn" :title="dark ? 'Switch to light mode' : 'Switch to dark mode'" :aria-label="dark ? 'Switch to light mode' : 'Switch to dark mode'" @click="toggleTheme">
+        <svg v-if="dark" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" /></svg>
+        <svg v-else width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" /></svg>
+      </button>
       <button class="signout" title="Sign out" @click="$emit('logout')">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" /><polyline points="16 17 21 12 16 7" /><line x1="21" x2="9" y1="12" y2="12" /></svg>
       </button>
@@ -98,6 +103,7 @@ import { ref, computed, onMounted, onUnmounted } from 'vue';
 import { getShiftConfig, shiftProgress, shiftHours, shiftOn, hasSchedule, clockTashkent, clockEastern } from '../config/shifts';
 import { initials } from '../utils/format';
 import { canManage, roleLabel } from '../config/roles';
+import { isDark, toggleTheme } from '../services/themeService';
 
 const props = defineProps({
   activeView: { type: String, default: 'fleet' },
@@ -154,6 +160,7 @@ const dutyShift = computed(() => getShiftConfig(duty.value.code));
 const dutyHours = computed(() => shiftHours(duty.value.code, duty.value.day).tashkent);
 const clocks = computed(() => ({ tas: clockTashkent(now.value), et: clockEastern(now.value) }));
 const logsToday = computed(() => props.todayActivities.length);
+const dark = computed(() => isDark());
 
 // Everyone with the app open right now (not everyone scheduled), whatever their shift:
 // the shift on duty first with its action counts, then the rest by name with their shift or role
@@ -294,12 +301,14 @@ const onlineStaff = computed(() => {
 .side.is-collapsed .nav-item { width: 44px; }
 .side.is-collapsed .live { padding-left: 27px; }
 
-/* Me: the sign-out button slides above the avatar when closed */
+/* Me: the theme and sign-out buttons sit right of the name, and stack above the avatar when closed */
 .me { position: relative; padding: 10px 8px 10px 14px; transition: padding-top var(--ease); }
-.me-btn { padding: 0; }
-.side.is-collapsed .me { padding-top: 50px; }
-.side.is-collapsed .me-btn { flex: none; width: 32px; overflow: hidden; }
-.signout { position: absolute; top: 10px; left: calc(var(--side-w) - 40px); transition: left var(--ease); }
-.side.is-collapsed .signout { left: 14px; }
+.me-btn { padding: 0; margin-right: 66px; }
+.side.is-collapsed .me { padding-top: 86px; }
+.side.is-collapsed .me-btn { flex: none; width: 32px; overflow: hidden; margin-right: 0; }
+.signout { position: absolute; top: 10px; left: calc(var(--side-w) - 40px); transition: left var(--ease), top var(--ease); }
+.theme-btn { left: calc(var(--side-w) - 74px); }
+.side.is-collapsed .signout { left: 14px; top: 46px; }
+.side.is-collapsed .theme-btn { top: 10px; }
 @media (max-height: 720px) { .tall-only { display: none; } }
 </style>

@@ -12,7 +12,7 @@
     <div :class="['body', { 'is-loading': isLoading }]">
       <!-- Totals -->
       <div class="cb-panel totals">
-        <div class="total-tile">
+        <div class="total-tile cb-chrome">
           <span class="kicker">All 3 shifts</span>
           <span class="cb-num total-num">{{ stats.team.total }}</span>
           <span class="total-sub">{{ dayCount > 1 ? `≈ ${perDay(stats.team.total)} per day` : 'actions this day' }}</span>

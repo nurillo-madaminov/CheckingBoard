@@ -1011,3 +1011,21 @@ STAFF -> ATTENDANCE WEEK GRID (December 2026)
   for each day up to today. Days off and missed shifts follow the current weekly
   schedule. Message staff is on this tab.
 
+--------------------------------------------------------------------------------
+LIGHT / DARK MODE (December 2026)
+--------------------------------------------------------------------------------
+- Profile (Settings -> My account, and the phone's Profile tab) has an Appearance
+  section: Device / Light / Dark. "Device" follows the computer or phone. The choice
+  is saved in this browser (localStorage "checkingboard_theme"; services/
+  themeService.js). The sun / moon button next to Sign out in the sidebar flips
+  between light and dark.
+- index.html applies the saved choice before the app loads (no white flash). The
+  theme is the data-theme attribute on <html>; no attribute = follow the device.
+- Colours: assets/industry.css has a second set of token values for dark mode. The
+  neutral and accent scales are mirrored (100 is the darkest), so components need no
+  changes. Navy areas (sidebar, phone top and tab bars, login hero, bulk-actions
+  bar, check-in clock, Statistics total, the selected day and on-duty shift in
+  Schedule) carry the class cb-chrome and keep their navy colours in dark mode.
+  Dropdown arrows use the --chevron / --chevron-sm (and -on-fill) tokens.
+- Take colours from the tokens, never hard-coded values, so both modes keep working.
+

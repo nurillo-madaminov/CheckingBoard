@@ -24,7 +24,7 @@ VITE_SUPABASE_ANON_KEY=your-anon-public-key</pre>
 
   <!-- SIGNED IN ON A PHONE: only check-in, shifts and alerts; its own flow, tabs at the bottom -->
   <div v-else-if="isPhone" class="phone">
-    <header class="phone-top">
+    <header class="phone-top cb-chrome">
       <span class="phone-mark">CB</span>
       <div class="phone-title">
         <span class="phone-team cb-ellipsis">{{ currentTeam?.name || 'CheckingBoard' }}</span>
@@ -53,7 +53,7 @@ VITE_SUPABASE_ANON_KEY=your-anon-public-key</pre>
       </div>
     </main>
 
-    <nav class="phone-tabs" aria-label="Sections">
+    <nav class="phone-tabs cb-chrome" aria-label="Sections">
       <button
         v-for="t in phoneTabs"
         :key="t.id"

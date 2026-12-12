@@ -1,7 +1,7 @@
 <template>
   <div class="checkin">
     <!-- Clock -->
-    <div class="clock-card">
+    <div class="clock-card cb-chrome">
       <span class="kicker">{{ todayLabel }} · Tashkent</span>
       <span class="clock">{{ clockTas }}</span>
       <span class="clock-et">{{ clockEt }} US Eastern</span>

@@ -58,7 +58,7 @@
       </div>
 
       <!-- Bulk actions: only while rows are ticked -->
-      <div v-if="selected.size" class="bulk" role="region" aria-label="Bulk actions">
+      <div v-if="selected.size" class="bulk cb-chrome" role="region" aria-label="Bulk actions">
         <span class="bulk-count">{{ selected.size }} selected</span>
         <span class="cb-spacer"></span>
         <select class="input compact bulk-select" value="" aria-label="Set status of the selected drivers" @change="bulkStatus($event.target.value); $event.target.value = ''">

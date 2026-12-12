@@ -340,8 +340,8 @@ button.cell:hover { border-color: var(--color-text); }
 .cell.is-picked { outline: 2px solid var(--color-text); outline-offset: 1px; }
 
 .is-ontime { background: var(--color-accent-300); color: var(--color-accent-900); border-color: var(--color-accent-500); }
-.is-in { background: var(--color-accent-700); color: #fff; border-color: var(--color-accent-800); }
-.is-late { background: var(--color-signal); color: #fff; border-color: color-mix(in srgb, var(--color-signal) 80%, #000); }
+.is-in { background: var(--color-accent-700); color: var(--color-bg); border-color: var(--color-accent-800); }
+.is-late { background: var(--color-signal); color: var(--color-bg); border-color: color-mix(in srgb, var(--color-signal) 80%, #000); }
 .is-missed {
   color: var(--color-signal); border-color: var(--color-signal); border-style: dashed;
   background: color-mix(in srgb, var(--color-signal) 10%, var(--color-bg));

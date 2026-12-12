@@ -17,6 +17,23 @@
         </div>
       </div>
 
+      <!-- Appearance: light / dark, saved in this browser -->
+      <div class="cb-panel section">
+        <span class="section-title">Appearance</span>
+        <div class="seg theme-seg" role="radiogroup" aria-label="Light or dark mode">
+          <button
+            v-for="t in THEMES"
+            :key="t.id"
+            type="button"
+            role="radio"
+            :aria-checked="theme === t.id"
+            :class="['seg-btn', { 'is-on': theme === t.id }]"
+            @click="setTheme(t.id)"
+          >{{ t.label }}</button>
+        </div>
+        <span class="cb-sub">"Device" follows your computer or phone. Saved on this device only.</span>
+      </div>
+
       <!-- Name -->
       <form class="cb-panel section" @submit.prevent="saveName">
         <span class="section-title">Name</span>
@@ -97,6 +114,7 @@ import {
   currentStaffUser, currentTeam, updateMyDisplayName, updateMyUsername, changeMyPassword
 } from '../services/authService';
 import { initials } from '../utils/format';
+import { THEMES, theme, setTheme } from '../services/themeService';
 
 defineProps({
   // Shown inside Settings (desktop) or the phone's account page
@@ -167,6 +185,7 @@ async function savePassword() {
 .me-name { font-family: var(--font-heading); font-weight: 600; font-size: 22px; line-height: 1.1; }
 
 .section { display: flex; flex-direction: column; gap: 12px; padding: 16px; }
+.theme-seg { align-self: flex-start; min-width: 260px; }
 .section-title { font-family: var(--font-heading); font-weight: 600; font-size: 18px; text-transform: uppercase; }
 .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .hint { font-size: 12px; line-height: 1.45; }
