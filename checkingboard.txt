@@ -1123,7 +1123,8 @@ re-checked against the code and the live project in December 2026)
     unique and the person must pick another); abuse is limited to 10 attempts per
     hour per IP and 100 per hour in total (16S).
   * Supabase security advisor: leaked password protection is off (Authentication
-    settings; a paid-plan setting).
+    settings; a paid-plan setting). The other advisor findings are fixed or
+    explained in 16T.
   * The repository stays public by the owner's choice, and SAFETY_BOARD_dynamic.xlsx
     (real driver names) is still in its old commits, although the file was deleted
     in December 2026.
@@ -1172,8 +1173,43 @@ D. Supabase advisor findings: login_email and cb_distance_m have
 
 
 --------------------------------------------------------------------------------
+16T. SUPABASE ADVISOR CLEAN-UP (DECEMBER 2026; section 7H of supabase_schema.sql)
+--------------------------------------------------------------------------------
+Findings of the security and performance advisors on 2026-12-17 and what was done.
+Fixed in supabase_schema.sql and in supabase/migrations/20261217230000_advisor_cleanup.sql:
+- Trigger functions were callable through /rest/v1/rpc: activities_stamp_actor,
+  companies_guard_details, stamp_sender, cb_drivers_server_time. EXECUTE is revoked
+  from everyone (triggers still fire).
+- current_team_id and is_team_manager (used by every policy) are no longer callable
+  by anon; signed-in users keep EXECUTE.
+- 12 foreign keys had no index: activities (company_id, driver_id, staff_user_id),
+  drivers.company_id, events (created_by, driver_id), extensions.published_by,
+  notification_reads.staff_id, notifications (audience_staff_id, sender_id),
+  push_subscriptions.staff_id, teams.office_updated_by. Indexes added.
+- 8 policies called auth.uid() once per row; they now use (SELECT auth.uid()):
+  activities (2), notifications, notification_reads (2), attendance,
+  push_subscriptions, events insert.
+Left as is, on purpose:
+- Signed-in users can call the app's own SECURITY DEFINER functions (check_in,
+  create_staff_account, save_week_schedule ...). The app calls them through
+  supabase.rpc, and each one checks the caller's role and team itself.
+- register_team stays callable by anon: it is Create a Team (rate-limited, 16S C).
+- "RLS enabled, no policy" on cb_cron_config, cb_signup_attempts and
+  shift_reminders_sent: intended. No client may read them; only the service role and
+  SECURITY DEFINER functions do.
+- Unused index staff_profiles_team_id_idx: the app has no query on it yet at this
+  size; it is kept for the roster reads of larger teams (the advisor says INFO).
+- Leaked password protection: a setting in the Supabase dashboard (paid plan), not
+  code. Authentication -> Sign In / Providers -> Password security.
+
+--------------------------------------------------------------------------------
 17. CHANGE LOG
 --------------------------------------------------------------------------------
+DECEMBER 2026 - SUPABASE ADVISOR CLEAN-UP (16T):
+- Trigger functions and the session helpers are no longer callable by visitors who are
+  not signed in, 12 foreign-key indexes, 8 policies read auth.uid() once per query.
+  Re-run supabase_schema.sql (or apply supabase/migrations/20261217230000_advisor_cleanup.sql).
+
 DECEMBER 2026 - HARDENING (16S):
 - Last checked uses the server clock; check-in/out refuses a vague GPS reading;
   Create a Team counts every attempt and is limited per IP; two helper functions get
