@@ -1510,7 +1510,8 @@ CREATE POLICY "Staff read own attendance, managers read team"
 -- No INSERT / UPDATE / DELETE policies: rows are written only by check_in / check_out.
 
 -- Internal: distance from the office, or a clear refusal (no office, bad fix, too far)
-CREATE OR REPLACE FUNCTION public._cb_office_distance(p_team TEXT, p_lat DOUBLE PRECISION, p_lng DOUBLE PRECISION)
+DROP FUNCTION IF EXISTS public._cb_office_distance(TEXT, DOUBLE PRECISION, DOUBLE PRECISION);
+CREATE OR REPLACE FUNCTION public._cb_office_distance(p_team TEXT, p_lat DOUBLE PRECISION, p_lng DOUBLE PRECISION, p_accuracy_m DOUBLE PRECISION)
 RETURNS DOUBLE PRECISION
 LANGUAGE plpgsql STABLE SECURITY DEFINER
 SET search_path = public, pg_temp
@@ -1526,6 +1527,11 @@ BEGIN
     SELECT office_name, office_lat, office_lng, office_radius_m INTO t FROM public.teams WHERE id = p_team;
     IF t.office_lat IS NULL THEN
         RAISE EXCEPTION 'Your manager has not set the office location yet.';
+    END IF;
+    -- A fix that is vaguer than the office radius proves nothing (50 m at the least)
+    IF p_accuracy_m IS NULL OR p_accuracy_m = 'NaN' OR p_accuracy_m < 0 OR p_accuracy_m > greatest(t.office_radius_m, 50) THEN
+        RAISE EXCEPTION 'Your location is only accurate to about % m. It needs to be % m or better. Wait a few seconds near a window or outside, then try again.',
+            CASE WHEN p_accuracy_m BETWEEN 0 AND 1000000 THEN round(p_accuracy_m)::int::text ELSE 'unknown' END, greatest(t.office_radius_m, 50);
     END IF;
     v_dist := public.cb_distance_m(p_lat, p_lng, t.office_lat, t.office_lng);
     IF v_dist > t.office_radius_m THEN
@@ -1595,7 +1601,7 @@ BEGIN
         RAISE EXCEPTION 'You already checked in and out of this shift.';
     END IF;
 
-    v_dist := public._cb_office_distance(me.team_id, p_lat, p_lng);
+    v_dist := public._cb_office_distance(me.team_id, p_lat, p_lng, p_accuracy_m);
     SELECT late_after_min INTO v_grace FROM public.teams WHERE id = me.team_id;
     v_late := greatest(0, floor(extract(epoch FROM (v_now - v_starts)) / 60))::int;
 
@@ -1632,7 +1638,7 @@ BEGIN
     IF v_open.id IS NULL THEN
         RAISE EXCEPTION 'You are not checked in.';
     END IF;
-    v_dist := public._cb_office_distance(me.team_id, p_lat, p_lng);
+    v_dist := public._cb_office_distance(me.team_id, p_lat, p_lng, p_accuracy_m);
 
     UPDATE public.attendance
     SET check_out_at = NOW(),
@@ -1718,7 +1724,7 @@ REVOKE ALL ON public.attendance, public.push_subscriptions FROM anon;
 GRANT SELECT ON public.attendance, public.push_subscriptions TO authenticated;
 REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON public.attendance, public.push_subscriptions FROM authenticated;
 REVOKE ALL ON FUNCTION public.cb_shift_run(TEXT, TEXT, DATE) FROM PUBLIC, anon, authenticated;
-REVOKE ALL ON FUNCTION public._cb_office_distance(TEXT, DOUBLE PRECISION, DOUBLE PRECISION) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public._cb_office_distance(TEXT, DOUBLE PRECISION, DOUBLE PRECISION, DOUBLE PRECISION) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public._cb_open_attendance(TEXT) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.check_in(DOUBLE PRECISION, DOUBLE PRECISION, DOUBLE PRECISION) FROM PUBLIC, anon;
 REVOKE ALL ON FUNCTION public.check_out(DOUBLE PRECISION, DOUBLE PRECISION, DOUBLE PRECISION) FROM PUBLIC, anon;
