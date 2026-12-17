@@ -6,12 +6,55 @@ CheckingBoard dispatch application. Whenever any new feature or change is added,
 it must be documented in this file.
 
 --------------------------------------------------------------------------------
+0. CURRENT STATE AT A GLANCE (December 2026) - READ THIS FIRST
+--------------------------------------------------------------------------------
+HOW TO READ THIS FILE: it grew section by section. A later section replaces what
+an earlier one says on the same subject (each says what it supersedes). Sections
+4-13 describe the first, Excel-style version and are kept as history. The current
+app is described by 16B (look), 16I-16Q (pages), this summary, and 16R (planned).
+
+LIVE: Vercel builds and deploys the branch main. One Supabase project
+("CheckingBoard") holds every team. The ELD page talks to the separate Dispatch
+Brain service (16N). Database changes: re-run supabase_schema.sql (safe to run
+again) or apply only the changed statements.
+
+ROLES (16G A): staff work the board and check in on the phone; supervisors have
+every manager power and also check in; managers have every manager power and do
+not check in. "Manager-only" in this file means manager or supervisor.
+
+DESKTOP SIDEBAR (16K), top to bottom:
+- Board: live checking only. Status filters above the table (Home and Shop
+  separate), a Check button on every row, Mark all not checked for managers (16I).
+- ELD (16N): Dispatch Brain check, search and assistant; shown when it answers.
+- Fleet (everyone): all drivers with filters and bulk changes, companies, Add
+  driver, Reset fleet to Ready, and the driver page (16K).
+- Staff (managers): Attendance week grid (16P), Schedule (16J), Members (16K);
+  Message staff (16M).
+- Reports: Activity (was Logs) and Statistics (managers).
+- Events (16L): inspections and accidents, pinnable.
+- Settings: My account (name, username, password, Appearance light / dark 16Q),
+  Extensions (16C); managers also Attendance rules and Office location (16D).
+- Sidebar bottom (16O): online now (16H), clocks, your name (opens My account),
+  light / dark and sign out.
+
+PHONE APP (16K): staff Check in · My shifts · Alerts; supervisors Check in ·
+Today · My shifts · Alerts; managers Today · Alerts. Account behind the avatar.
+
+KEY TABLES: teams, staff_profiles, companies, drivers, activities (action records
+from the Leader ELD extension, 16), shift_hours and shift_assignments (16J),
+attendance and push_subscriptions (16E), shift_reminders_sent (16F),
+notifications and notification_reads (16M), extensions (16C), events (16L).
+
+
+--------------------------------------------------------------------------------
 1. PROJECT OVERVIEW
 --------------------------------------------------------------------------------
 CheckingBoard is a dynamic, Excel-inspired fleet dispatch tracker built for
 dispatchers and fleet managers. It categorizes truck drivers by operational
-status in real-time, organizes them by carrier/company group, and provides
-an Excel workbook tab experience pinned at the bottom of the window.
+status in real-time and organizes them by carrier/company group. It began as an
+Excel-style board with tabs at the bottom; today it is a sidebar app with Board,
+ELD, Fleet, Staff, Reports, Events and Settings pages and a phone app for
+check-in (see section 0).
 
 --------------------------------------------------------------------------------
 2. TECH STACK & TOOLS
@@ -25,6 +68,10 @@ an Excel workbook tab experience pinned at the bottom of the window.
 - Runtime: Node.js v24 LTS + npm (build tooling only; there is no app server)
 - One-Click Launcher: start.bat (Windows batch script)
 - GitHub Repository: https://github.com/nurillo-madaminov/CheckingBoard.git (branch: main)
+- Hosting: Vercel builds and deploys main (build-time env variables, section 3 A).
+- Map: Leaflet + OpenStreetMap tiles (office location, 16D), loaded on demand.
+- Phone app: PWA (manifest + service worker in public/, 16E).
+- Dispatch Brain: separate ELD / Telegram service, VITE_DISPATCH_BRAIN_URL (16N).
 
 --------------------------------------------------------------------------------
 3. DATABASE ARCHITECTURE: ONE SHARED SUPABASE DATABASE
@@ -46,7 +93,7 @@ A. CONFIGURATION (ONCE, ON THE HOSTING PLATFORM):
 B. HOW A TEAM WORKS:
 1. A manager opens the app and clicks "Create a Team" (team name, their name,
    username, password). They become that team's manager and are signed in.
-2. The manager opens Team (sidebar) -> Members and creates logins (username +
+2. The manager opens Staff (sidebar) -> Members and creates logins (username +
    password) for each staff member, then gives them those credentials.
 3. Staff sign in with that username and password. Everyone in the team sees and
    edits the same fleet; every action is recorded in the same database.
@@ -61,11 +108,17 @@ D. LIVE SYNC:
 - Supabase Realtime postgres_changes on companies and drivers: any check, sign,
   status change, note or reorder by one dispatcher appears on teammates' screens.
   A broadcast (fleet_reset) adds the "Fleet reset to READY by another dispatcher"
-  toast. The top bar shows the team name with a green dot while live.
+  toast. The sidebar shows "Live · synced with your team" while connected.
+- Also live: activities (Reports, KPI cards, sidebar counts), attendance (16E) and
+  who is online (Presence, 16H).
 
-E. BROWSER STORAGE:
-- Only the Supabase login session (so you stay signed in) and your personal bottom
-  tab order ('checkingboard_tabs_order_v1') are kept in the browser.
+E. BROWSER STORAGE (view preferences only, never fleet data):
+- The Supabase login session (so you stay signed in).
+- 'checkingboard_tabs_order_v1': your order of the Board's status filters.
+- 'checkingboard_sidebar_collapsed': sidebar open / closed.
+- 'checkingboard_staff_tab': the last Staff tab opened.
+- 'checkingboard_theme': Device / Light / Dark (16Q).
+- 'checkingboard_eld_driver_picks_v1': ELD page choices (16N).
 
 F. EXISTING FLEET (10 carrier companies / 196+ drivers):
 - Data created before team accounts existed belongs to the legacy team 'team-1'.
@@ -73,6 +126,9 @@ F. EXISTING FLEET (10 carrier companies / 196+ drivers):
   Editor:  SELECT public.claim_legacy_fleet('your-username');
 - supabase_schema.sql no longer seeds drivers (the old seed was out of date and
   re-running it would have overwritten live edits).
+
+(Sections 4-13 describe the first, Excel-style version. The current look is in 16B
+and the current Board in 16K; they are kept here as history.)
 
 --------------------------------------------------------------------------------
 4. TABLE STRUCTURE & LOCKED COLUMNS
@@ -397,6 +453,10 @@ C. "CREATE A TEAM" (CREATOR BECOMES MANAGER): rpc register_team
 - Creates the team, the login and a manager profile, then signs the creator in.
 
 D. PROFILE SETTINGS & TEAM PAGE (replace the old Team & staff modal):
+(Current, 16K: Profile is Settings -> My account on the computer and the avatar's
+account page on the phone; the Team page became Staff -> Members and Attendance;
+the phone Team tab became My shifts; members can also be deleted; the reminder
+switch for a phone is under My shifts.)
 - PROFILE SETTINGS (ProfileView.vue, everyone): opened from your name at the
   bottom of the sidebar, or by tapping your name in the phone's top bar. No
   profile picture. Sections:
@@ -481,7 +541,8 @@ B. SHIFTS (Tashkent time, UTC+5, no daylight saving; src/config/shifts.js):
   src/config/shifts.js applies the same rule for the sidebar, board and Shifts page.
 - Reassigning someone or changing hours later never changes past records.
 
-C. MANAGER PAGES (top bar):
+C. MANAGER PAGES (top bar; now Reports -> Activity / Statistics and Staff ->
+   Schedule, see 16K and 16J):
 - Logs: managers see the whole team. Staff see their own actions plus the actions
   logged on their current shift by people currently on that shift; other shifts,
   unassigned people and managers stay hidden, and unassigned staff see only their
@@ -525,6 +586,7 @@ Barlow Condensed headings over Barlow (Google Fonts, linked in index.html),
 square hairline-bordered objects. The only warm color is the signal
 (--color-signal, #a3412f): overdue checks, NO SIGN, destructive actions.
 
+(The page list and the Board layout below were replaced by 16K.)
 - Shell: dark steel sidebar (SideNav.vue) with Board / Logs (+ Shifts / Statistics
   for managers), the shift on duty with time left, and everyone online now (that shift first, with action counts),
   Tashkent and Eastern clocks, live indicator, and your name (opens Profile settings)
@@ -569,7 +631,8 @@ square hairline-bordered objects. The only warm color is the signal
   sidebar counts.
 - Notifications: REMOVED in the October 2026 roles update (section 16G); the team
   uses Telegram. The notifications / notification_reads tables and their policies
-  stay in the database with their history but nothing in the app uses them.
+  stay in the database with their history. (November 2026: they are used again
+  for manager messages, Message staff + the phone's Alerts tab, see 16M.)
   As it was: the 🔔 Notifications item in the sidebar opened a drawer with an unread badge. Managers
   send a title + message to Everyone, one shift, or one person, and can unsend.
   Staff see only notifications for the whole team, their current shift, or them;
@@ -600,7 +663,7 @@ square hairline-bordered objects. The only warm color is the signal
   storage bucket and Realtime). Tests 17-18 cover notifications and extensions.
 
 --------------------------------------------------------------------------------
-16D. OFFICE LOCATION (SETTING ONLY; CHECK-IN COMES LATER)
+16D. OFFICE LOCATION (now Settings -> Office location; check-in uses it, 16E)
 --------------------------------------------------------------------------------
 A manager pins the team's office on a map and sets how far from it a check-in is
 allowed. This is only the setting: there is no check-in / check-out, push
@@ -690,6 +753,8 @@ C. CHECK-IN / CHECK-OUT (CheckInView.vue, services/attendanceService.js):
   managers) minutes after the scheduled start. Leaving early is not flagged.
 
 D. ATTENDANCE (AttendanceView.vue; PC sidebar + phone tab, managers only):
+(Replaced in December 2026 by the week grid on Staff -> Attendance, 16P; the
+"late after" rule moved to Settings -> Attendance rules, 16K.)
 - Month stepper, person filter, "Late after N min" setting. Per-person month
   summary (shifts, late count, late total, missing check-outs) and every check-in
   (day, person, shift + scheduled hours, in / out in Tashkent + ET, late, distance).
@@ -697,10 +762,14 @@ D. ATTENDANCE (AttendanceView.vue; PC sidebar + phone tab, managers only):
   New check-ins arrive live (Realtime on attendance, on its own channel).
 
 E. TEAM (TeamView.vue, staff): your shift and today's hours, your shift-mates and
-   the managers.
+   the managers. (Removed in November 2026: shift-mates and managers now show on
+   My shifts, 16K.)
 
 F. PUSH ALERTS (services/pushService.js, PushAlertsToggle.vue,
    supabase/functions/send-push):
+(Current: push is used only for shift reminders (16F). send-push and push for
+notifications were removed in 16G; manager messages (16M) are not pushed; the
+switch for a phone is under My shifts.)
 - "Phone alerts" on the Notifications page: Turn on asks the browser for permission
   (only on tap) and saves the subscription (rpc save_push_subscription). iPhone
   needs the app added to the Home Screen first (iOS 16.4+).
@@ -747,10 +816,10 @@ A. WHAT STAFF GET:
   to check out."). Tapping it opens the app on Check in.
 - Check-in reminder: only if they have not checked in to that shift run yet.
   Check-out reminder: only if they are checked in to that run and not out yet.
-- Needs phone alerts turned on on that phone (Notifications page) like any push.
+- Needs phone alerts turned on on that phone (now under My shifts, 16K).
 - Goes to active members with a shift (managers too, if they are on a shift).
 
-B. MANAGER SWITCH: "Check-in / out reminders" on Team -> Attendance (PC and phone),
+B. MANAGER SWITCH: "Check-in / out reminders" (now Settings -> Attendance rules),
    on by default, for the whole team (rpc set_shift_reminders, managers only). The
    switch is hidden until the database script has been re-run.
 
@@ -818,7 +887,8 @@ B. PHONE APP TABS (App.vue):
   check-out, and one row per day (times, late / on time, "No check-in", "—" for
   days still ahead; today highlighted).
 
-C. NOTIFICATIONS REMOVED: no Notifications item, drawer, Alerts tab, unread badges or
+C. NOTIFICATIONS REMOVED (in November they came back as manager messages, see
+   16M): no Notifications item, drawer, Alerts tab, unread badges or
    pop-up toasts, and no send-push Edge Function in the repository (the deployed one
    can be deleted in the Supabase dashboard). The shift reminders stay: the switch
    on each phone is in Profile ("Shift reminders on this phone"), the team switch in
@@ -868,8 +938,221 @@ F. TESTS: 32 (supervisor role: manager rights, set and created by managers).
   driver to READY (broadcast kind 'ready').
 
 --------------------------------------------------------------------------------
+16J. SHIFTS: THE WEEK DAY BY DAY (Staff -> Schedule; ShiftControlView.vue)
+--------------------------------------------------------------------------------
+- People are put on a shift separately for each weekday (public.shift_assignments:
+  team_id, staff_id, weekday 1 = Monday ... 7 = Sunday, shift_code). A day without a
+  shift is that person's day off. One shift per person per day. Managers save the
+  week with rpc save_week_schedule (replaced save_shift_schedule); clients only read
+  the table. Existing shifts were carried over to all seven days.
+- Hours are per weekday too (public.shift_hours). A shift can be turned OFF on a
+  weekday (shift_hours.is_off), e.g. two 12-hour shifts at the weekend: its people
+  get that day off, at least one shift must run every day, and the page warns when
+  some hours of a day are covered by no shift. Check-in, reminders and action
+  crediting skip a shift on the days it is off.
+- The page: seven day tabs (head count and days off per day, today marked), each
+  day's shift cards with hours (Tashkent + US Eastern) and people, "Copy <day> to..."
+  (every day, Mon-Fri, Sat & Sun, or one day), and the week overview.
+- Week overview: one row per person, one dropdown per day. Each cell is filled with
+  its shift's steel shade (Morning light, Afternoon mid, Night dark, the same shades
+  as Statistics); a day off is pale, dashed and hatched. Legend at the top, a
+  "Working" row per day (total, split by shift, number off) and days worked as n/7.
+  Rows are reordered by a drag handle (Alt + arrow keys; up / down buttons on touch
+  screens); the order is saved with the schedule (staff_profiles.schedule_order, rpc
+  save_schedule_order) and used for every list of people on the Staff pages.
+- Today, Check-in, My shifts, the sidebar, Members and Statistics all follow the
+  day's schedule (shiftOn(staffId, day) in src/config/shifts.js).
+
+--------------------------------------------------------------------------------
+16K. NAVIGATION AND PAGES (November 2026; supersedes the page lists in 16C and 16G)
+--------------------------------------------------------------------------------
+- Sidebar: Board, ELD (only for accounts Dispatch Brain lets in, see 16N), Fleet,
+  Staff, Reports, Events, Settings. Bottom: online now, the clocks, then you (opens
+  My account), the light / dark button and Sign out.
+- Every page: title and its one primary action at the top right, then tabs or
+  filters, then the content.
+- Board (checking only): KPI cards, status filters (All active, AT PU/DEL, Ready for
+  Load, Covered, Going to Del, Home, Shop, Inactive), the table with a Check button
+  on every row, "Mark all not checked" (16I). Expand / collapse every company is the
+  icon in the table's # corner. Adding drivers, Reset fleet to Ready and driver pages
+  are on Fleet; a driver's name on the Board does not open their page.
+- Fleet (everyone): every driver including inactive, filters, sorting, bulk status /
+  company / inactive changes, Add driver, Reset fleet to Ready, the company list
+  and driver pages (status, sign, notes, flag, recent actions). Adding, editing and
+  deleting companies and deleting drivers stay with managers and supervisors (also
+  enforced by the database).
+- Staff (managers and supervisors): Attendance, Schedule, Members (16P, 16J). Message
+  staff sends a message to everyone, one shift or one person (16M). Managers and
+  supervisors can delete a member (rpc delete_staff_account; past records keep the
+  name; the team keeps at least one manager).
+- Reports: Activity (every action record) and Statistics; a day in Statistics opens
+  its records.
+- Events: see 16L.
+- Settings: My account (ProfileView: appearance, name, username, password), Attendance
+  rules, Office location, Extensions.
+- Phone app: Check in, My shifts (the week, shift-mates, reminder switch), Alerts
+  (messages from managers); managers see Today instead of Check in. Account is behind
+  the avatar.
+
+--------------------------------------------------------------------------------
+16L. EVENTS (inspections and accidents; EventsView.vue, EventDialog.vue)
+--------------------------------------------------------------------------------
+- Anyone logs an event: kind INSPECTION or ACCIDENT, date and time, driver, notes.
+  Inspections also need a result (violation / no violation) and a level 1-3;
+  accidents have neither (the form hides them, the table shows "—").
+- Driver field: type a unit or name and matching drivers appear underneath (arrow
+  keys and Enter, or click); units that start with what you typed come first
+  (DriverPicker.vue).
+- Anyone can pin a row to keep it at the top and edit it; managers delete.
+- Row menus (Events, Fleet) open over the page (MoreMenu.vue), so a scrolling table
+  never clips them.
+- Database (supabase_schema.sql section 7F): public.events (team, kind, occurred_at,
+  driver_id, driver / company name snapshots, outcome, level, notes, pinned,
+  created_by, created_by_name). Trigger events_stamp fills team, author and names;
+  constraint events_inspection_details requires result and level on inspections
+  only. services/eventService.js.
+
+--------------------------------------------------------------------------------
+16M. MESSAGES FROM MANAGERS (back since November 2026; corrects 16G C)
+--------------------------------------------------------------------------------
+- The notifications tables came back as manager messages: Staff -> Message staff
+  (MessageStaffDialog.vue) sends a title + message to everyone, one shift or one
+  person. Staff read them on the phone's Alerts tab (AlertsView.vue) with an unread
+  badge; opening the tab marks them read.
+- Same tables and policies as before (public.notifications, notification_reads;
+  services/notificationService.js). Shift reminders are unchanged (16F).
+
+--------------------------------------------------------------------------------
+16N. ELD PAGE: DISPATCH BRAIN (EldView.vue, services/dispatchBrainService.js)
+--------------------------------------------------------------------------------
+- Dispatch Brain is a separate service that reads the driver Telegram groups and the
+  ELD. Default API: https://eld.bombaclat.uz/api/v1 (build setting
+  VITE_DISPATCH_BRAIN_URL; "off" hides the page). Every request sends the person's
+  Supabase access token; Dispatch Brain lets in active members of the teams it
+  allows. Local development only: VITE_DISPATCH_BRAIN_DEV_KEY sends an API key.
+- The sidebar shows ELD (with the number of differences) only when Dispatch Brain
+  accepts the account; otherwise the page explains why.
+- Tabs: ELD check (trailer and shipping docs in the ELD vs. what the driver sent in
+  Telegram; managers and supervisors can Fix (write to the ELD) or Dismiss; everyone
+  can Re-read), Search (across the Telegram groups) and Assistant (chat). A driver
+  page also shows the driver's ELD card.
+- One click on a trailer or shipping docs value copies the exact stored value
+  (CopyValue.vue, shows "Copied"). Chat bubbles and Telegram messages can be
+  selected and copied (the rest of the app turns text selection off).
+- Status light: Telegram data up to date / may be behind / out of date, and when the
+  ELD was last synced.
+- This is NOT the Leader ELD browser extension (16C), which logs actions.
+
+--------------------------------------------------------------------------------
+16O. SIDEBAR BOTTOM (December 2026)
+--------------------------------------------------------------------------------
+- Avatar, name and role (the role line shows just the role; the button's tooltip
+  says My account), then the light / dark button and Sign out. Name and role cut
+  off with "…" so they never run under the two buttons, at any sidebar width
+  (236px, 200px under 1240px wide, collapsed rail).
+
+--------------------------------------------------------------------------------
+16P. STAFF -> ATTENDANCE WEEK GRID (December 2026; replaces 16E D and the Today tab)
+--------------------------------------------------------------------------------
+- The Staff page has three tabs: Attendance, Schedule, Members. The separate Today
+  and Attendance tabs were merged into Attendance (TodayView.vue stays as the
+  managers' phone Today tab).
+- Attendance (AttendanceView.vue) is a grid like Schedule's week overview: one row
+  per person who checks in (schedule order), one column per day Monday - Sunday
+  (◀ ▶ for earlier weeks, today highlighted). Kept simple: each cell shows one
+  word or time only: ✓ on time (light steel), Late (red), Missed (red dashed),
+  In (dark steel, in now), Due (until start + late rule), the start time in grey
+  for shifts ahead, and a blank hatched box for a day off. Hovering a cell gives a
+  one-line summary; clicking it shows the shift, times in Tashkent and US Eastern,
+  late minutes and the distance from the office.
+- Columns Late / Missed per person; a bottom row shows checked in out of expected
+  for each day up to today. Days off and missed shifts follow the current weekly
+  schedule (shiftRunOn(code, day) in src/config/shifts.js gives a shift's start and
+  end on a day). Message staff is on this tab.
+
+--------------------------------------------------------------------------------
+16Q. LIGHT / DARK MODE (December 2026)
+--------------------------------------------------------------------------------
+- Profile (Settings -> My account, and the phone's account page behind the avatar) has an Appearance
+  section: Device / Light / Dark. "Device" follows the computer or phone. The choice
+  is saved in this browser (localStorage "checkingboard_theme"; services/
+  themeService.js). The sun / moon button next to Sign out in the sidebar flips
+  between light and dark.
+- index.html applies the saved choice before the app loads (no white flash). The
+  theme is the data-theme attribute on <html>; no attribute = follow the device.
+- Colours: assets/industry.css has a second set of token values for dark mode. The
+  neutral and accent scales are mirrored (100 is the darkest), so components need no
+  changes. Navy areas (sidebar, phone top and tab bars, login hero, bulk-actions
+  bar, check-in clock, Statistics total, the selected day and on-duty shift in
+  Schedule) carry the class cb-chrome and keep their navy colours in dark mode.
+  Dropdown arrows use the --chevron / --chevron-sm (and -on-fill) tokens.
+- Take colours from the tokens, never hard-coded values, so both modes keep working.
+
+--------------------------------------------------------------------------------
+16R. NEXT PLANNED WORK (not started)
+--------------------------------------------------------------------------------
+LEADER ELD EXTENSION: "COPY SHIFT/CYCLE INFO" BUTTON
+- Goal: a button in the Leader ELD extension that reads the driver's log events in
+  Leader ELD, finds the latest unbroken rest (OFF and SB in a row count as one rest):
+  34 h or more = CYCLE restart, 10 h or more = SHIFT restart, and copies:
+
+    [CYCLE/SHIFT] RESTARTED LOCATION
+    WMJ9+9RM Iah / Airport Area, Texas      (where the rest started, by name)
+
+    Sun, Dec 13 04:12:15 AM - REST STARTED
+    Mon, Dec 14 03:58:11 PM - REST ENDED
+
+- Needed first: the extension's source (not in this repo or on GitHub; builds are
+  only uploaded as .zip in Settings -> Extensions) and the Leader ELD request that
+  returns the log events (its URL and a sample response, a JSON object). Either work
+  in a session on the owner's computer (Claude Desktop, or `claude remote-control` in
+  the extension's folder) so it can open Chrome while the owner signs in, or the owner
+  copies the response (F12 -> Network -> Copy response) and uploads the .zip.
+
+--------------------------------------------------------------------------------
 17. CHANGE LOG
 --------------------------------------------------------------------------------
+DECEMBER 2026 - LIGHT / DARK MODE:
+- Device / Light / Dark in Profile -> Appearance and a sun / moon button in the
+  sidebar; dark token values in industry.css; navy chrome stays navy (16Q).
+- Sidebar bottom: name and role no longer run under the buttons (16O).
+
+DECEMBER 2026 - ATTENDANCE WEEK GRID AND SCHEDULE COLOURS:
+- Staff: Today and Attendance merged into one Attendance tab, a simple week grid
+  (16P).
+- Schedule week overview: cells coloured by shift, days off hatched, legend,
+  per-day counts and n/7 days (16J).
+
+DECEMBER 2026 - EVENTS AND ELD TWEAKS (re-run supabase_schema.sql):
+- Events: type-to-search driver, accidents without result or level, row menus over
+  the page (16L).
+- ELD: one click copies a trailer or shipping docs value; chat and Telegram
+  messages can be selected (16N).
+
+DECEMBER 2026 - DATA: on 2026-12-08, at the user's request, every action record
+  (activities) except the night shift then in progress was deleted from the live
+  database (3,483 rows). Reports, Statistics and driver histories before that are
+  empty; only a Supabase backup could bring them back. The existing accident event
+  lost the result and level the old form forced on it.
+
+NOVEMBER 2026 - FLEET FOR EVERYONE, DISPATCH BRAIN ELD PAGE:
+- Staff see Fleet: filters, bulk changes, Add driver, Reset fleet, driver pages;
+  company changes and driver deletes stay with managers and supervisors (16K).
+- New ELD page backed by Dispatch Brain: ELD check vs. Telegram, search, assistant
+  (16N).
+
+NOVEMBER 2026 - NAVIGATION, BOARD FOR CHECKING, EVENTS (re-run supabase_schema.sql):
+- Pages regrouped: Board, Fleet, Staff, Reports, Events, Settings; phone Check in /
+  My shifts / Alerts (16K). Manager messages back as Message staff + Alerts (16M).
+- Board is for checking only; adding drivers and driver pages moved to Fleet.
+- Members can be deleted (delete_staff_account). New Events page and public.events
+  (16L).
+
+NOVEMBER 2026 - SHIFTS DAY BY DAY (re-run supabase_schema.sql):
+- People are scheduled per weekday with days off (shift_assignments,
+  save_week_schedule); a shift can be turned off on a day (shift_hours.is_off);
+  week overview rows can be reordered (schedule_order, save_schedule_order) (16J).
+
 NOVEMBER 2026 - MARK ALL NOT CHECKED ON THE BOARD:
 - Board button for managers and supervisors: every active driver becomes not
   checked, statuses unchanged (section 16I).
@@ -991,41 +1274,8 @@ OCTOBER 2026 - COMPLETION PASS (before the single-database change):
 Whenever any new feature, column, setting, or database change is added to this
 project, this checkingboard.txt file MUST be updated with the feature description,
 schema modifications, and usage instructions.
+Add a numbered section before 17 (the next letter after the last 16x section) and a
+dated entry at the top of the change log; when a feature replaces an older one, say
+so in both places. Keep "16R. NEXT PLANNED WORK" up to date, and keep section 0
+(current state) true when a page, role or main table changes.
 ================================================================================
-
---------------------------------------------------------------------------------
-STAFF -> ATTENDANCE WEEK GRID (December 2026)
---------------------------------------------------------------------------------
-- The Staff page has three tabs: Attendance, Schedule, Members. The separate Today
-  and Attendance tabs were merged into Attendance (TodayView.vue stays as the
-  managers' phone Today tab).
-- Attendance (AttendanceView.vue) is a grid like Schedule's week overview: one row
-  per person who checks in (schedule order), one column per day Monday - Sunday
-  (◀ ▶ for earlier weeks, today highlighted). Kept simple: each cell shows one
-  word or time only: ✓ on time (light steel), Late (red), Missed (red dashed),
-  In (dark steel, in now), Due (until start + late rule), the start time in grey
-  for shifts ahead, and a blank hatched box for a day off. Hovering a cell gives a
-  one-line summary; clicking it shows the shift, times in Tashkent and US Eastern,
-  late minutes and the distance from the office.
-- Columns Late / Missed per person; a bottom row shows checked in out of expected
-  for each day up to today. Days off and missed shifts follow the current weekly
-  schedule. Message staff is on this tab.
-
---------------------------------------------------------------------------------
-LIGHT / DARK MODE (December 2026)
---------------------------------------------------------------------------------
-- Profile (Settings -> My account, and the phone's Profile tab) has an Appearance
-  section: Device / Light / Dark. "Device" follows the computer or phone. The choice
-  is saved in this browser (localStorage "checkingboard_theme"; services/
-  themeService.js). The sun / moon button next to Sign out in the sidebar flips
-  between light and dark.
-- index.html applies the saved choice before the app loads (no white flash). The
-  theme is the data-theme attribute on <html>; no attribute = follow the device.
-- Colours: assets/industry.css has a second set of token values for dark mode. The
-  neutral and accent scales are mirrored (100 is the darkest), so components need no
-  changes. Navy areas (sidebar, phone top and tab bars, login hero, bulk-actions
-  bar, check-in clock, Statistics total, the selected day and on-duty shift in
-  Schedule) carry the class cb-chrome and keep their navy colours in dark mode.
-  Dropdown arrows use the --chevron / --chevron-sm (and -on-fill) tokens.
-- Take colours from the tokens, never hard-coded values, so both modes keep working.
-
