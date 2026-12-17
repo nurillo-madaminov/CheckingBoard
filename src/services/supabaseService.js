@@ -127,8 +127,28 @@ export function insertDriver(driver) {
   return check(supabase.from('drivers').insert([driverToRow(driver)]));
 }
 
-export function updateDriver(driver) {
-  const { id, ...fields } = driverToRow(driver);
+// Columns whose value differs between two versions of a driver (never `id`).
+// Saving only these keeps one dispatcher's save from undoing another's change.
+export function changedDriverColumns(next, prev) {
+  const { id, ...nextRow } = driverToRow(next);
+  const prevRow = driverToRow(prev);
+  const changed = {};
+  for (const key of Object.keys(nextRow)) {
+    if (nextRow[key] !== prevRow[key]) changed[key] = nextRow[key];
+  }
+  return changed;
+}
+
+// With `previous`, only the changed columns are sent; without it, the whole row
+export function updateDriver(driver, previous) {
+  const id = driver.id;
+  let fields;
+  if (previous) {
+    fields = changedDriverColumns(driver, previous);
+    if (!Object.keys(fields).length) return Promise.resolve();
+  } else {
+    ({ id: _id, ...fields } = driverToRow(driver));
+  }
   return check(supabase.from('drivers').update({ ...fields, updated_at: new Date().toISOString() }).eq('id', id));
 }
 
