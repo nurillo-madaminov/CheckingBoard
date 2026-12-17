@@ -236,13 +236,15 @@ export async function loginUser(username, password) {
  * Create a new team. The creator becomes its manager and is signed in.
  */
 export async function createTeam({ teamName, managerName, username, password }) {
-  const { error } = await supabase.rpc('register_team', {
+  const { data, error } = await supabase.rpc('register_team', {
     p_team_name: (teamName || '').trim(),
     p_manager_name: (managerName || '').trim(),
     p_username: (username || '').trim().toLowerCase(),
     p_password: password || ''
   });
   if (error) throw friendlyError(error, 'Failed to register team');
+  // The database reports sign-up problems (e.g. 'Username is already taken') as data, so the attempt is still counted
+  if (data?.error) throw new Error(data.error);
   return loginUser(username, password);
 }
 

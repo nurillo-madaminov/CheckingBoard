@@ -622,7 +622,10 @@ BEGIN
 END;
 $$;
 
--- "Create a Team": anyone can register a team; the creator becomes its manager
+-- "Create a Team": anyone can register a team; the creator becomes its manager.
+-- Every attempt (even a failed one) is counted per caller IP: 10 per hour per IP
+-- and 100 per hour in total. Errors are returned as {"error": "..."} (not raised)
+-- so that the attempt row is kept.
 CREATE OR REPLACE FUNCTION public.register_team(p_team_name TEXT, p_manager_name TEXT, p_username TEXT, p_password TEXT)
 RETURNS JSON
 LANGUAGE plpgsql SECURITY DEFINER
@@ -631,18 +634,36 @@ AS $$
 DECLARE
     v_team_id TEXT := 'team-' || replace(gen_random_uuid()::text, '-', '');
     v_uid UUID;
+    v_headers JSON := nullif(current_setting('request.headers', true), '')::json;
+    v_ip TEXT;
 BEGIN
-    IF length(trim(coalesce(p_team_name, ''))) = 0 THEN
-        RAISE EXCEPTION 'Team name is required';
+    v_ip := coalesce(
+        nullif(trim(v_headers->>'cf-connecting-ip'), ''),
+        nullif(trim(split_part(coalesce(v_headers->>'x-forwarded-for', ''), ',', 1)), ''),
+        'unknown');
+
+    DELETE FROM public.cb_signup_attempts WHERE at < now() - interval '1 day';
+    IF (SELECT count(*) FROM public.cb_signup_attempts WHERE ip = v_ip AND at > now() - interval '1 hour') >= 10
+       OR (SELECT count(*) FROM public.cb_signup_attempts WHERE at > now() - interval '1 hour') >= 100 THEN
+        RETURN json_build_object('error', 'Too many sign-up attempts. Try again in an hour.');
     END IF;
+    INSERT INTO public.cb_signup_attempts (ip) VALUES (v_ip);
 
-    v_uid := public._cb_create_auth_user(p_username, p_password, p_manager_name);
+    BEGIN
+        IF length(trim(coalesce(p_team_name, ''))) = 0 THEN
+            RAISE EXCEPTION 'Team name is required';
+        END IF;
 
-    INSERT INTO public.teams (id, name) VALUES (v_team_id, trim(p_team_name));
-    INSERT INTO public.staff_profiles (id, team_id, username, email, display_name, role, is_active)
-    VALUES (v_uid::text, v_team_id, lower(trim(p_username)), public.login_email(p_username), trim(p_manager_name), 'manager', true);
+        v_uid := public._cb_create_auth_user(p_username, p_password, p_manager_name);
 
-    RETURN json_build_object('team_id', v_team_id, 'user_id', v_uid);
+        INSERT INTO public.teams (id, name) VALUES (v_team_id, trim(p_team_name));
+        INSERT INTO public.staff_profiles (id, team_id, username, email, display_name, role, is_active)
+        VALUES (v_uid::text, v_team_id, lower(trim(p_username)), public.login_email(p_username), trim(p_manager_name), 'manager', true);
+
+        RETURN json_build_object('team_id', v_team_id, 'user_id', v_uid);
+    EXCEPTION WHEN OTHERS THEN
+        RETURN json_build_object('error', SQLERRM);
+    END;
 END;
 $$;
 
@@ -2055,6 +2076,16 @@ DROP TRIGGER IF EXISTS drivers_server_time ON public.drivers;
 CREATE TRIGGER drivers_server_time
     BEFORE INSERT OR UPDATE ON public.drivers
     FOR EACH ROW EXECUTE FUNCTION public.cb_drivers_server_time();
+
+-- Sign-up attempts per caller IP (read and written only by register_team)
+CREATE TABLE IF NOT EXISTS public.cb_signup_attempts (
+    id BIGSERIAL PRIMARY KEY,
+    ip TEXT NOT NULL,
+    at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS cb_signup_attempts_ip_at_idx ON public.cb_signup_attempts (ip, at);
+ALTER TABLE public.cb_signup_attempts ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.cb_signup_attempts FROM anon, authenticated;
 
 -- ------------------------------------------------------------------------------
 -- 8. CLAIM THE LEGACY FLEET (run by you in the SQL editor, never from the app)
