@@ -80,8 +80,8 @@
         v-model="localNotes"
         class="note-input"
         placeholder="Add note"
-        @focus="onSelectLine"
-        @blur="saveNotes"
+        @focus="onNotesFocus"
+        @blur="onNotesBlur"
         @keyup.enter="$event.target.blur()"
       />
     </div>
@@ -121,7 +121,10 @@ const emit = defineEmits(['update', 'delete', 'edit', 'select-row', 'drag-start'
 const hover = ref(false);
 const localNotes = ref(props.driver.notes || '');
 
+// While the note is being typed, a live update must not replace the text
+const notesFocused = ref(false);
 watch(() => props.driver.notes, (val) => {
+  if (notesFocused.value) return;
   localNotes.value = val || '';
 });
 
@@ -157,6 +160,22 @@ function onSignChange(sign) {
 function onStatusChange(status) {
   onSelectLine();
   emit('update', { ...props.driver, status, lastCheckedAt: new Date().toISOString() });
+}
+
+function onNotesFocus() {
+  notesFocused.value = true;
+  notesAtFocus = localNotes.value;
+  onSelectLine();
+}
+
+// Remember what the box held when typing began, so an untouched box can follow a remote change
+let notesAtFocus = '';
+function onNotesBlur() {
+  notesFocused.value = false;
+  if (localNotes.value !== (props.driver.notes || '')) {
+    if (localNotes.value === notesAtFocus) localNotes.value = props.driver.notes || '';
+    else saveNotes();
+  }
 }
 
 function saveNotes() {

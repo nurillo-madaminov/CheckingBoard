@@ -150,7 +150,8 @@ The dynamic table consists of 5 fixed-width columns with zero jitter:
    - Operational statuses: AT PU, AT DEL, COVERED, GOING DEL, READY, SHOP, HOME, INACTIVE.
 5. Notes:
    - Flexible remaining width (Col 4).
-   - Inline text input with auto-save on blur / enter.
+   - Inline text input with auto-save on blur / enter. Only the changed fields are
+     saved, and a note being typed is not replaced by a live update.
 
 --------------------------------------------------------------------------------
 5. COMPANY SEPARATOR ROWS & COLLAPSIBLE VIEWS
@@ -1127,11 +1128,6 @@ re-checked against the code and the live project in December 2026)
     still in its old commits, although the file was deleted in December 2026. Make
     the repository private in GitHub settings.
 - Data:
-  * Saving a driver sends the whole row (supabaseService.updateDriver ->
-    driverToRow), so two people editing different fields of one driver overwrite
-    each other (last save wins). Send only the changed fields.
-  * A note being typed is replaced when a live update for that driver arrives
-    (DriverRow.vue watches driver.notes).
   * "Last checked" uses the browser's clock (new Date() in DriverRow.vue), so a
     computer with the wrong time makes rows look fresh or overdue for everyone.
   * fetchAttendance reads at most 1000 rows per call (not a problem today: every
@@ -1150,6 +1146,15 @@ re-checked against the code and the live project in December 2026)
 --------------------------------------------------------------------------------
 17. CHANGE LOG
 --------------------------------------------------------------------------------
+DECEMBER 2026 - DRIVER SAVES: ONLY CHANGED FIELDS; NOTES KEPT WHILE TYPING:
+- Saving a driver now sends only the fields that changed (updateDriver(driver,
+  previous) with changedDriverColumns), so one dispatcher's note no longer writes
+  back an old status over another's change. Edit modal, board rows and bulk actions
+  all pass the previous version.
+- A note being typed (board row and driver page) is no longer replaced by a live
+  update; when you leave the box untouched it shows the newest saved note.
+  No database change.
+
 DECEMBER 2026 - REMOVED UNUSED FILES:
 - Deleted server/, supabase_activities_migration.sql, storageService.js,
   excelService.js, SupabaseConnectModal.vue, tests/activity_accountability.test.js

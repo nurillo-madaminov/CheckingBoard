@@ -987,7 +987,7 @@ async function saveDriver(driverData) {
       lastCheckedAt: (statusChanged || signChanged) ? new Date().toISOString() : oldDriver.lastCheckedAt
     };
     drivers.value[idx] = updated;
-    if (!(await persist(db.updateDriver(updated), 'Driver not saved'))) return;
+    if (!(await persist(db.updateDriver(updated, oldDriver), 'Driver not saved'))) return;
     if (statusChanged) statusToast(updated);
     return;
   }
@@ -1026,7 +1026,7 @@ async function updateDriver(updatedDriver) {
 
   drivers.value[idx] = { ...updatedDriver };
   selectedDriverId.value = updatedDriver.id;
-  if (!(await persist(db.updateDriver(updatedDriver), 'Driver not saved'))) return;
+  if (!(await persist(db.updateDriver(updatedDriver, oldDriver), 'Driver not saved'))) return;
 
   // Status changes are not logged; only the ⚡ action buttons write the log
   if (statusChanged) statusToast(updatedDriver);
@@ -1091,8 +1091,10 @@ function deleteDriver(driverId) {
 async function bulkUpdateDrivers(list) {
   if (!list.length) return;
   const byId = new Map(list.map(d => [d.id, d]));
+  const oldById = new Map(drivers.value.map(d => [d.id, d]));
+  const merged = list.map(patch => ({ ...oldById.get(patch.id), ...patch }));
   drivers.value = sortDrivers(drivers.value.map(d => (byId.has(d.id) ? { ...d, ...byId.get(d.id) } : d)));
-  if (await persist(Promise.all(list.map(d => db.updateDriver(d))), 'Drivers not saved')) {
+  if (await persist(Promise.all(merged.map(d => db.updateDriver(d, oldById.get(d.id)))), 'Drivers not saved')) {
     showToast({ title: `${list.length} ${list.length === 1 ? 'driver' : 'drivers'} updated`, message: 'Teammates see the change live' });
   }
 }

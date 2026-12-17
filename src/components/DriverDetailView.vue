@@ -87,7 +87,7 @@
 
           <div class="field">
             <label for="drv-detail-notes">Notes · saved when you leave the box</label>
-            <textarea id="drv-detail-notes" v-model="notesDraft" class="input" rows="3" @blur="saveNotes"></textarea>
+            <textarea id="drv-detail-notes" v-model="notesDraft" class="input" rows="3" @focus="onNotesFocus" @blur="onNotesBlur"></textarea>
           </div>
 
           <label class="flag-line">
@@ -240,7 +240,22 @@ function toggleFlag() {
 }
 
 const notesDraft = ref(props.driver?.notes || '');
-watch(() => [props.driver?.id, props.driver?.notes], () => { notesDraft.value = props.driver?.notes || ''; });
+// While the note is being typed, a live update must not replace the text
+const notesFocused = ref(false);
+let notesAtFocus = '';
+watch(() => props.driver?.id, () => { notesDraft.value = props.driver?.notes || ''; });
+watch(() => props.driver?.notes, () => { if (!notesFocused.value) notesDraft.value = props.driver?.notes || ''; });
+
+function onNotesFocus() {
+  notesFocused.value = true;
+  notesAtFocus = notesDraft.value;
+}
+
+function onNotesBlur() {
+  notesFocused.value = false;
+  if (notesDraft.value === notesAtFocus) notesDraft.value = props.driver?.notes || '';
+  else saveNotes();
+}
 
 function saveNotes() {
   if (props.driver && notesDraft.value !== (props.driver.notes || '')) update({ notes: notesDraft.value });
