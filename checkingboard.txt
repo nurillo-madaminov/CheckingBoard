@@ -1116,20 +1116,18 @@ LEADER ELD EXTENSION: "COPY SHIFT/CYCLE INFO" BUTTON
 KNOWN ISSUES FROM THE AUDITS (October - December 2026, not fixed; each was
 re-checked against the code and the live project in December 2026)
 - Security:
-  * Check-in trusts the location the phone sends: _cb_office_distance never looks
-    at p_accuracy_m, and a fake-location app or browser developer tools pass the
-    office radius. At least reject readings whose accuracy is worse than the radius.
-  * register_team is open to signed-out callers (GRANT ... TO anon): anyone can
-    create teams and logins, and "Username is already taken" reveals usernames.
+  * Faking the GPS location cannot be fully prevented in a web app (a fake-location
+    app or browser developer tools can still send a believable position). The
+    accuracy rule (16S) only stops vague readings.
+  * "Username is already taken" in Create a Team is intentional (usernames are
+    unique and the person must pick another); abuse is limited to 10 attempts per
+    hour per IP and 100 per hour in total (16S).
   * Supabase security advisor: leaked password protection is off (Authentication
-    settings); pg_net is installed in the public schema; login_email and
-    cb_distance_m have no fixed search_path.
-  * The repository is public and SAFETY_BOARD_dynamic.xlsx (real driver names) is
-    still in its old commits, although the file was deleted in December 2026. Make
-    the repository private in GitHub settings.
+    settings; a paid-plan setting).
+  * The repository stays public by the owner's choice, and SAFETY_BOARD_dynamic.xlsx
+    (real driver names) is still in its old commits, although the file was deleted
+    in December 2026.
 - Data:
-  * "Last checked" uses the browser's clock (new Date() in DriverRow.vue), so a
-    computer with the wrong time makes rows look fresh or overdue for everyone.
   * fetchAttendance reads at most 1000 rows per call (not a problem today: every
     page asks for one week or less).
 - Check-in: an open check-in blocks the next check-in ("You are already checked
@@ -1144,8 +1142,44 @@ re-checked against the code and the live project in December 2026)
   before changing or deleting it, and add its source here.
 
 --------------------------------------------------------------------------------
+16S. HARDENING (DECEMBER 2026; database section 7G of supabase_schema.sql)
+--------------------------------------------------------------------------------
+A. "Last checked" is the server's time. A BEFORE INSERT OR UPDATE trigger on
+   drivers (cb_drivers_server_time) sets last_checked_at to now() whenever it is
+   set or changed, so a computer with the wrong clock cannot make rows look fresh or
+   overdue. Clearing it (NULL: Reset fleet, Mark all not checked) stays NULL. It
+   also sets updated_at on every update. The browser still sends its own time; the
+   live (realtime) echo of the row replaces it with the server time
+   (applyDriverRow in App.vue).
+B. GPS accuracy. _cb_office_distance now takes p_accuracy_m (the 3-argument version
+   is dropped) and check_in / check_out pass it. A reading with no accuracy, or one
+   vaguer than the office radius (50 m at least), is refused: "Your location is only
+   accurate to about N m. It needs to be R m or better. Wait a few seconds near a
+   window or outside, then try again." The phone app shows the text as it is.
+C. Create a Team stays public, with unique usernames and a rate limit.
+   register_team (still granted to anon) records every attempt in
+   cb_signup_attempts (no client access; rows older than a day are deleted) by IP
+   (cf-connecting-ip, else the first x-forwarded-for, else "unknown"): 10 attempts
+   per hour per IP and 100 per hour in total, then it answers "Too many sign-up
+   attempts. Try again in an hour." Problems come back as {"error": "..."} data (not
+   a database error) so failed attempts are still counted; authService.createTeam
+   throws that message and the Create a Team form shows it ("Username is already
+   taken": pick another).
+D. Supabase advisor findings: login_email and cb_distance_m have
+   search_path = public, pg_temp; pg_net is created in schema "extensions"
+   (setup_shift_reminders, plus a block in 7G that moves an existing one out of
+   public; the cron job's net.http_post is unchanged).
+
+
+--------------------------------------------------------------------------------
 17. CHANGE LOG
 --------------------------------------------------------------------------------
+DECEMBER 2026 - HARDENING (16S):
+- Last checked uses the server clock; check-in/out refuses a vague GPS reading;
+  Create a Team counts every attempt and is limited per IP; two helper functions get
+  a fixed search_path and pg_net moves to the extensions schema. Repo stays public.
+  Re-run supabase_schema.sql.
+
 DECEMBER 2026 - DRIVER SAVES: ONLY CHANGED FIELDS; NOTES KEPT WHILE TYPING:
 - Saving a driver now sends only the fields that changed (updateDriver(driver,
   previous) with changedDriverColumns), so one dispatcher's note no longer writes
