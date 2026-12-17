@@ -220,6 +220,7 @@ $$;
 CREATE OR REPLACE FUNCTION public.login_email(p_username TEXT)
 RETURNS TEXT
 LANGUAGE sql IMMUTABLE
+SET search_path = public, pg_temp
 AS $$
     SELECT lower(trim(p_username)) || '@checkingboard.internal'
 $$;
@@ -1453,6 +1454,7 @@ $$;
 CREATE OR REPLACE FUNCTION public.cb_distance_m(lat1 DOUBLE PRECISION, lng1 DOUBLE PRECISION, lat2 DOUBLE PRECISION, lng2 DOUBLE PRECISION)
 RETURNS DOUBLE PRECISION
 LANGUAGE sql IMMUTABLE STRICT PARALLEL SAFE
+SET search_path = public, pg_temp
 AS $$
     SELECT 2 * 6371008.8 * asin(least(1, sqrt(
         power(sin(radians(lat2 - lat1) / 2), 2)
@@ -1887,7 +1889,7 @@ BEGIN
         RAISE EXCEPTION 'Pass the project URL, e.g. https://your-project-ref.supabase.co';
     END IF;
     CREATE EXTENSION IF NOT EXISTS pg_cron;
-    CREATE EXTENSION IF NOT EXISTS pg_net;
+    CREATE EXTENSION IF NOT EXISTS pg_net WITH SCHEMA extensions;
 
     INSERT INTO public.cb_cron_config (id, project_url, secret, updated_at)
     VALUES (1, v_url, encode(gen_random_bytes(32), 'hex'), NOW())
@@ -2086,6 +2088,20 @@ CREATE TABLE IF NOT EXISTS public.cb_signup_attempts (
 CREATE INDEX IF NOT EXISTS cb_signup_attempts_ip_at_idx ON public.cb_signup_attempts (ip, at);
 ALTER TABLE public.cb_signup_attempts ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON public.cb_signup_attempts FROM anon, authenticated;
+
+-- pg_net lives in the "extensions" schema, not "public" (its functions are in the
+-- "net" schema either way, so the cron job's net.http_post keeps working).
+-- Skipped when pg_net is not installed or not available.
+DO $$
+BEGIN
+    IF EXISTS (
+        SELECT 1 FROM pg_extension e JOIN pg_namespace n ON n.oid = e.extnamespace
+        WHERE e.extname = 'pg_net' AND n.nspname = 'public'
+    ) AND EXISTS (SELECT 1 FROM pg_available_extensions WHERE name = 'pg_net') THEN
+        DROP EXTENSION pg_net;
+        CREATE EXTENSION pg_net WITH SCHEMA extensions;
+    END IF;
+END $$;
 
 -- ------------------------------------------------------------------------------
 -- 8. CLAIM THE LEGACY FLEET (run by you in the SQL editor, never from the app)
