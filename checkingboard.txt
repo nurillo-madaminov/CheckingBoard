@@ -1123,7 +1123,9 @@ re-checked against the code and the live project in December 2026)
   * Supabase security advisor: leaked password protection is off (Authentication
     settings); pg_net is installed in the public schema; login_email and
     cb_distance_m have no fixed search_path.
-  * SAFETY_BOARD_dynamic.xlsx (fleet data) is committed to the repository.
+  * The repository is public and SAFETY_BOARD_dynamic.xlsx (real driver names) is
+    still in its old commits, although the file was deleted in December 2026. Make
+    the repository private in GitHub settings.
 - Data:
   * Saving a driver sends the whole row (supabaseService.updateDriver ->
     driverToRow), so two people editing different fields of one driver overwrite
@@ -1132,13 +1134,12 @@ re-checked against the code and the live project in December 2026)
     (DriverRow.vue watches driver.notes).
   * "Last checked" uses the browser's clock (new Date() in DriverRow.vue), so a
     computer with the wrong time makes rows look fresh or overdue for everyone.
-  * fetchAttendance reads at most 1000 rows per call.
+  * fetchAttendance reads at most 1000 rows per call (not a problem today: every
+    page asks for one week or less).
 - Check-in: an open check-in blocks the next check-in ("You are already checked
   in. Check out first") until its shift ended 8 hours ago, and the late check-out
   is then recorded with the wrong time.
-- Clean-up: unused files (server/, supabase_activities_migration.sql,
-  src/services/storageService.js, excelService.js, SupabaseConnectModal.vue,
-  tests/activity_accountability.test.js); no CI and no unit tests for
+- Clean-up: no CI and no unit tests for
   src/config/shifts.js, which must match the database's shift rules.
 - Edge Functions live on Supabase (December 2026): shift-reminders (16F, source in
   supabase/functions), send-push (unused, 16M) and extension-session (deployed on
@@ -1149,6 +1150,11 @@ re-checked against the code and the live project in December 2026)
 --------------------------------------------------------------------------------
 17. CHANGE LOG
 --------------------------------------------------------------------------------
+DECEMBER 2026 - REMOVED UNUSED FILES:
+- Deleted server/, supabase_activities_migration.sql, storageService.js,
+  excelService.js, SupabaseConnectModal.vue, tests/activity_accountability.test.js
+  and SAFETY_BOARD_dynamic.xlsx (nothing used them). No database change.
+
 DECEMBER 2026 - DOCS: KNOWN ISSUES AND MESSAGES:
 - 16R lists the open findings from the audits; 16M says messages are in-app and
   phone-only (no push, no PC inbox).

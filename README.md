@@ -127,11 +127,4 @@ TEST_SUPABASE_URL=https://test-project.supabase.co TEST_SUPABASE_ANON_KEY=... np
 
 Status names, codes and colors live in `src/config/statusConfig.js`.
 
-## 🧹 Unused files (safe to delete)
-
-These are no longer used and were replaced by short "UNUSED" stubs:
-`server/` (old Express backend; `data.json` there is old test data), `supabase_activities_migration.sql`,
-`src/services/storageService.js`, `src/services/excelService.js`,
-`src/components/SupabaseConnectModal.vue`, `tests/activity_accountability.test.js`.
-
 See `checkingboard.txt` for the full specification.
