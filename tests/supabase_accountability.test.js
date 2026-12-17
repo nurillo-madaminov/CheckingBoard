@@ -48,6 +48,7 @@ describe('CheckingBoard Supabase: accounts, accountability, isolation', { skip: 
     const anon = newClient();
     let res = await anon.rpc('register_team', { p_team_name: 'Alpha Dispatch', p_manager_name: 'Mona Manager', p_username: uname('mona'), p_password: pw });
     assert.equal(res.error, null, res.error?.message);
+    assert.ok(!res.data?.error, res.data?.error);
     res = await anon.rpc('register_team', { p_team_name: 'Bravo Dispatch', p_manager_name: 'Bob Manager', p_username: uname('bob'), p_password: pw });
     assert.equal(res.error, null, res.error?.message);
 
@@ -78,7 +79,7 @@ describe('CheckingBoard Supabase: accounts, accountability, isolation', { skip: 
     const me = data.find(p => p.username === uname('mona'));
     assert.equal(me.role, 'manager');
     const dup = await newClient().rpc('register_team', { p_team_name: 'X', p_manager_name: 'Y', p_username: uname('mona'), p_password: pw });
-    assert.match(dup.error?.message || '', /already taken/);
+    assert.match(dup.error?.message || dup.data?.error || '', /already taken/);
   });
 
   test('2. Wrong password is rejected; staff log in with the credentials the manager set', async () => {

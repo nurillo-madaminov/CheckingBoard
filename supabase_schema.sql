@@ -220,6 +220,7 @@ $$;
 CREATE OR REPLACE FUNCTION public.login_email(p_username TEXT)
 RETURNS TEXT
 LANGUAGE sql IMMUTABLE
+SET search_path = public, pg_temp
 AS $$
     SELECT lower(trim(p_username)) || '@checkingboard.internal'
 $$;
@@ -622,7 +623,10 @@ BEGIN
 END;
 $$;
 
--- "Create a Team": anyone can register a team; the creator becomes its manager
+-- "Create a Team": anyone can register a team; the creator becomes its manager.
+-- Every attempt (even a failed one) is counted per caller IP: 10 per hour per IP
+-- and 100 per hour in total. Errors are returned as {"error": "..."} (not raised)
+-- so that the attempt row is kept.
 CREATE OR REPLACE FUNCTION public.register_team(p_team_name TEXT, p_manager_name TEXT, p_username TEXT, p_password TEXT)
 RETURNS JSON
 LANGUAGE plpgsql SECURITY DEFINER
@@ -631,18 +635,36 @@ AS $$
 DECLARE
     v_team_id TEXT := 'team-' || replace(gen_random_uuid()::text, '-', '');
     v_uid UUID;
+    v_headers JSON := nullif(current_setting('request.headers', true), '')::json;
+    v_ip TEXT;
 BEGIN
-    IF length(trim(coalesce(p_team_name, ''))) = 0 THEN
-        RAISE EXCEPTION 'Team name is required';
+    v_ip := coalesce(
+        nullif(trim(v_headers->>'cf-connecting-ip'), ''),
+        nullif(trim(split_part(coalesce(v_headers->>'x-forwarded-for', ''), ',', 1)), ''),
+        'unknown');
+
+    DELETE FROM public.cb_signup_attempts WHERE at < now() - interval '1 day';
+    IF (SELECT count(*) FROM public.cb_signup_attempts WHERE ip = v_ip AND at > now() - interval '1 hour') >= 10
+       OR (SELECT count(*) FROM public.cb_signup_attempts WHERE at > now() - interval '1 hour') >= 100 THEN
+        RETURN json_build_object('error', 'Too many sign-up attempts. Try again in an hour.');
     END IF;
+    INSERT INTO public.cb_signup_attempts (ip) VALUES (v_ip);
 
-    v_uid := public._cb_create_auth_user(p_username, p_password, p_manager_name);
+    BEGIN
+        IF length(trim(coalesce(p_team_name, ''))) = 0 THEN
+            RAISE EXCEPTION 'Team name is required';
+        END IF;
 
-    INSERT INTO public.teams (id, name) VALUES (v_team_id, trim(p_team_name));
-    INSERT INTO public.staff_profiles (id, team_id, username, email, display_name, role, is_active)
-    VALUES (v_uid::text, v_team_id, lower(trim(p_username)), public.login_email(p_username), trim(p_manager_name), 'manager', true);
+        v_uid := public._cb_create_auth_user(p_username, p_password, p_manager_name);
 
-    RETURN json_build_object('team_id', v_team_id, 'user_id', v_uid);
+        INSERT INTO public.teams (id, name) VALUES (v_team_id, trim(p_team_name));
+        INSERT INTO public.staff_profiles (id, team_id, username, email, display_name, role, is_active)
+        VALUES (v_uid::text, v_team_id, lower(trim(p_username)), public.login_email(p_username), trim(p_manager_name), 'manager', true);
+
+        RETURN json_build_object('team_id', v_team_id, 'user_id', v_uid);
+    EXCEPTION WHEN OTHERS THEN
+        RETURN json_build_object('error', SQLERRM);
+    END;
 END;
 $$;
 
@@ -1432,6 +1454,7 @@ $$;
 CREATE OR REPLACE FUNCTION public.cb_distance_m(lat1 DOUBLE PRECISION, lng1 DOUBLE PRECISION, lat2 DOUBLE PRECISION, lng2 DOUBLE PRECISION)
 RETURNS DOUBLE PRECISION
 LANGUAGE sql IMMUTABLE STRICT PARALLEL SAFE
+SET search_path = public, pg_temp
 AS $$
     SELECT 2 * 6371008.8 * asin(least(1, sqrt(
         power(sin(radians(lat2 - lat1) / 2), 2)
@@ -1510,7 +1533,8 @@ CREATE POLICY "Staff read own attendance, managers read team"
 -- No INSERT / UPDATE / DELETE policies: rows are written only by check_in / check_out.
 
 -- Internal: distance from the office, or a clear refusal (no office, bad fix, too far)
-CREATE OR REPLACE FUNCTION public._cb_office_distance(p_team TEXT, p_lat DOUBLE PRECISION, p_lng DOUBLE PRECISION)
+DROP FUNCTION IF EXISTS public._cb_office_distance(TEXT, DOUBLE PRECISION, DOUBLE PRECISION);
+CREATE OR REPLACE FUNCTION public._cb_office_distance(p_team TEXT, p_lat DOUBLE PRECISION, p_lng DOUBLE PRECISION, p_accuracy_m DOUBLE PRECISION)
 RETURNS DOUBLE PRECISION
 LANGUAGE plpgsql STABLE SECURITY DEFINER
 SET search_path = public, pg_temp
@@ -1526,6 +1550,11 @@ BEGIN
     SELECT office_name, office_lat, office_lng, office_radius_m INTO t FROM public.teams WHERE id = p_team;
     IF t.office_lat IS NULL THEN
         RAISE EXCEPTION 'Your manager has not set the office location yet.';
+    END IF;
+    -- A fix that is vaguer than the office radius proves nothing (50 m at the least)
+    IF p_accuracy_m IS NULL OR p_accuracy_m = 'NaN' OR p_accuracy_m < 0 OR p_accuracy_m > greatest(t.office_radius_m, 50) THEN
+        RAISE EXCEPTION 'Your location is only accurate to about % m. It needs to be % m or better. Wait a few seconds near a window or outside, then try again.',
+            CASE WHEN p_accuracy_m BETWEEN 0 AND 1000000 THEN round(p_accuracy_m)::int::text ELSE 'unknown' END, greatest(t.office_radius_m, 50);
     END IF;
     v_dist := public.cb_distance_m(p_lat, p_lng, t.office_lat, t.office_lng);
     IF v_dist > t.office_radius_m THEN
@@ -1595,7 +1624,7 @@ BEGIN
         RAISE EXCEPTION 'You already checked in and out of this shift.';
     END IF;
 
-    v_dist := public._cb_office_distance(me.team_id, p_lat, p_lng);
+    v_dist := public._cb_office_distance(me.team_id, p_lat, p_lng, p_accuracy_m);
     SELECT late_after_min INTO v_grace FROM public.teams WHERE id = me.team_id;
     v_late := greatest(0, floor(extract(epoch FROM (v_now - v_starts)) / 60))::int;
 
@@ -1632,7 +1661,7 @@ BEGIN
     IF v_open.id IS NULL THEN
         RAISE EXCEPTION 'You are not checked in.';
     END IF;
-    v_dist := public._cb_office_distance(me.team_id, p_lat, p_lng);
+    v_dist := public._cb_office_distance(me.team_id, p_lat, p_lng, p_accuracy_m);
 
     UPDATE public.attendance
     SET check_out_at = NOW(),
@@ -1718,7 +1747,7 @@ REVOKE ALL ON public.attendance, public.push_subscriptions FROM anon;
 GRANT SELECT ON public.attendance, public.push_subscriptions TO authenticated;
 REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON public.attendance, public.push_subscriptions FROM authenticated;
 REVOKE ALL ON FUNCTION public.cb_shift_run(TEXT, TEXT, DATE) FROM PUBLIC, anon, authenticated;
-REVOKE ALL ON FUNCTION public._cb_office_distance(TEXT, DOUBLE PRECISION, DOUBLE PRECISION) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public._cb_office_distance(TEXT, DOUBLE PRECISION, DOUBLE PRECISION, DOUBLE PRECISION) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public._cb_open_attendance(TEXT) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.check_in(DOUBLE PRECISION, DOUBLE PRECISION, DOUBLE PRECISION) FROM PUBLIC, anon;
 REVOKE ALL ON FUNCTION public.check_out(DOUBLE PRECISION, DOUBLE PRECISION, DOUBLE PRECISION) FROM PUBLIC, anon;
@@ -1860,7 +1889,7 @@ BEGIN
         RAISE EXCEPTION 'Pass the project URL, e.g. https://your-project-ref.supabase.co';
     END IF;
     CREATE EXTENSION IF NOT EXISTS pg_cron;
-    CREATE EXTENSION IF NOT EXISTS pg_net;
+    CREATE EXTENSION IF NOT EXISTS pg_net WITH SCHEMA extensions;
 
     INSERT INTO public.cb_cron_config (id, project_url, secret, updated_at)
     VALUES (1, v_url, encode(gen_random_bytes(32), 'hex'), NOW())
@@ -2017,6 +2046,62 @@ CREATE POLICY "Managers delete events"
 REVOKE ALL ON public.events FROM anon;
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.events TO authenticated;
 REVOKE ALL ON FUNCTION public.events_stamp() FROM PUBLIC, anon, authenticated;
+
+-- ------------------------------------------------------------------------------
+-- 7G. HARDENING (December 2026)
+-- ------------------------------------------------------------------------------
+
+-- "Last checked" comes from the database clock, never from a browser: a computer
+-- with the wrong time can no longer make rows look fresh or overdue for everyone.
+-- Clearing it (NULL: fleet reset / new check round) stays NULL.
+CREATE OR REPLACE FUNCTION public.cb_drivers_server_time()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SET search_path = public, pg_temp
+AS $$
+BEGIN
+    IF TG_OP = 'INSERT' THEN
+        IF NEW.last_checked_at IS NOT NULL THEN
+            NEW.last_checked_at := now();
+        END IF;
+    ELSE
+        IF NEW.last_checked_at IS DISTINCT FROM OLD.last_checked_at AND NEW.last_checked_at IS NOT NULL THEN
+            NEW.last_checked_at := now();
+        END IF;
+        NEW.updated_at := now();
+    END IF;
+    RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS drivers_server_time ON public.drivers;
+CREATE TRIGGER drivers_server_time
+    BEFORE INSERT OR UPDATE ON public.drivers
+    FOR EACH ROW EXECUTE FUNCTION public.cb_drivers_server_time();
+
+-- Sign-up attempts per caller IP (read and written only by register_team)
+CREATE TABLE IF NOT EXISTS public.cb_signup_attempts (
+    id BIGSERIAL PRIMARY KEY,
+    ip TEXT NOT NULL,
+    at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS cb_signup_attempts_ip_at_idx ON public.cb_signup_attempts (ip, at);
+ALTER TABLE public.cb_signup_attempts ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.cb_signup_attempts FROM anon, authenticated;
+
+-- pg_net lives in the "extensions" schema, not "public" (its functions are in the
+-- "net" schema either way, so the cron job's net.http_post keeps working).
+-- Skipped when pg_net is not installed or not available.
+DO $$
+BEGIN
+    IF EXISTS (
+        SELECT 1 FROM pg_extension e JOIN pg_namespace n ON n.oid = e.extnamespace
+        WHERE e.extname = 'pg_net' AND n.nspname = 'public'
+    ) AND EXISTS (SELECT 1 FROM pg_available_extensions WHERE name = 'pg_net') THEN
+        DROP EXTENSION pg_net;
+        CREATE EXTENSION pg_net WITH SCHEMA extensions;
+    END IF;
+END $$;
 
 -- ------------------------------------------------------------------------------
 -- 8. CLAIM THE LEGACY FLEET (run by you in the SQL editor, never from the app)
