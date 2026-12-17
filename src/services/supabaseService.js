@@ -147,7 +147,8 @@ export function updateDriver(driver, previous) {
     fields = changedDriverColumns(driver, previous);
     if (!Object.keys(fields).length) return Promise.resolve();
   } else {
-    ({ id: _id, ...fields } = driverToRow(driver));
+    const { id: _ignored, ...rest } = driverToRow(driver);
+    fields = rest;
   }
   return check(supabase.from('drivers').update({ ...fields, updated_at: new Date().toISOString() }).eq('id', id));
 }
