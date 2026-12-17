@@ -13,7 +13,8 @@ an earlier one says on the same subject (each says what it supersedes). Sections
 4-13 describe the first, Excel-style version and are kept as history. The current
 app is described by 16B (look), 16I-16Q (pages), this summary, and 16R (planned).
 
-LIVE: Vercel builds and deploys the branch main. One Supabase project
+LIVE: Vercel builds and deploys the branch main. GitHub Actions runs the database
+tests (16T) on pull requests. One Supabase project
 ("CheckingBoard") holds every team. The ELD page talks to the separate Dispatch
 Brain service (16N). Database changes: re-run supabase_schema.sql (safe to run
 again) or apply only the changed statements.
@@ -1133,7 +1134,7 @@ re-checked against the code and the live project in December 2026)
 - Check-in: an open check-in blocks the next check-in ("You are already checked
   in. Check out first") until its shift ended 8 hours ago, and the late check-out
   is then recorded with the wrong time.
-- Clean-up: no CI and no unit tests for
+- Clean-up: no unit tests for
   src/config/shifts.js, which must match the database's shift rules.
 - Edge Functions live on Supabase (December 2026): shift-reminders (16F, source in
   supabase/functions), send-push (unused, 16M) and extension-session (deployed on
@@ -1171,9 +1172,42 @@ D. Supabase advisor findings: login_email and cb_distance_m have
    public; the cron job's net.http_post is unchanged).
 
 
+16T. TESTS FOR THE HARDENING RULES (DECEMBER 2026; no database change)
+--------------------------------------------------------------------------------
+`npm run test:db` (tests/db/run.sh) checks the 16S rules without a Supabase project:
+it starts a throwaway PostgreSQL 16 in a temp folder, loads tests/db/supabase_stubs.sql
+(fake auth / storage schemas, roles anon / authenticated / service_role, auth.uid()
+reading request.jwt.claim.sub), applies supabase_schema.sql TWICE (so it also proves the
+file can be re-run), then runs tests/db/safeguards.test.sql as the anon / authenticated
+roles. It needs PostgreSQL 16 on the machine (set PG_BIN if its bin folder is not on
+PATH). 46 checks, each printed as "ok - ...", the run stops at the first "FAIL - ...":
+- A. last checked: insert / update with a past or future browser time becomes now();
+  NULL stays NULL (Mark all not checked); other edits keep it and stamp updated_at.
+- B. GPS accuracy: none / NaN / negative / over 50 m is refused with the plain message
+  (no attendance row written, shift stays open); exactly 50 m passes; the limit is the
+  office radius when that is bigger than 50 m; _cb_office_distance is not callable
+  from the app.
+- C. usernames: a second register_team with the same name (any case or spacing)
+  answers {"error": "Username is already taken"} and leaves no team or login;
+  create_staff_account and update_my_username refuse a taken name.
+- D. sign-up limits: 10 attempts per hour per IP (failed ones count; the 11th is refused),
+  IP read from cf-connecting-ip, else the first x-forwarded-for, else "unknown";
+  an hour later the IP works again; rows older than a day are deleted; 100 in an hour
+  in total closes sign-up for every IP; anon and signed-in users cannot read or clear
+  cb_signup_attempts.
+GitHub Actions (.github/workflows/db-tests.yml) runs it on every pull request and on
+main. The older `npm test` (tests/supabase_accountability.test.js) still needs a real
+Supabase test project and is not run in CI.
+
+
 --------------------------------------------------------------------------------
 17. CHANGE LOG
 --------------------------------------------------------------------------------
+DECEMBER 2026 - TESTS FOR THE HARDENING RULES (16T):
+- `npm run test:db` checks last-checked server time, the GPS accuracy limit, unique
+  usernames and the sign-up rate limits on a throwaway PostgreSQL; a GitHub Actions
+  workflow runs it on pull requests. No database change.
+
 DECEMBER 2026 - HARDENING (16S):
 - Last checked uses the server clock; check-in/out refuses a vague GPS reading;
   Create a Team counts every attempt and is limited per IP; two helper functions get
