@@ -2019,6 +2019,38 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON public.events TO authenticated;
 REVOKE ALL ON FUNCTION public.events_stamp() FROM PUBLIC, anon, authenticated;
 
 -- ------------------------------------------------------------------------------
+-- 7G. HARDENING (December 2026)
+-- ------------------------------------------------------------------------------
+
+-- "Last checked" comes from the database clock, never from a browser: a computer
+-- with the wrong time can no longer make rows look fresh or overdue for everyone.
+-- Clearing it (NULL: fleet reset / new check round) stays NULL.
+CREATE OR REPLACE FUNCTION public.cb_drivers_server_time()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SET search_path = public, pg_temp
+AS $$
+BEGIN
+    IF TG_OP = 'INSERT' THEN
+        IF NEW.last_checked_at IS NOT NULL THEN
+            NEW.last_checked_at := now();
+        END IF;
+    ELSE
+        IF NEW.last_checked_at IS DISTINCT FROM OLD.last_checked_at AND NEW.last_checked_at IS NOT NULL THEN
+            NEW.last_checked_at := now();
+        END IF;
+        NEW.updated_at := now();
+    END IF;
+    RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS drivers_server_time ON public.drivers;
+CREATE TRIGGER drivers_server_time
+    BEFORE INSERT OR UPDATE ON public.drivers
+    FOR EACH ROW EXECUTE FUNCTION public.cb_drivers_server_time();
+
+-- ------------------------------------------------------------------------------
 -- 8. CLAIM THE LEGACY FLEET (run by you in the SQL editor, never from the app)
 -- ------------------------------------------------------------------------------
 -- Moves every company, driver and activity that still belongs to the unclaimed
