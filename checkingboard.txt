@@ -1021,6 +1021,9 @@ F. TESTS: 32 (supervisor role: manager rights, set and created by managers).
   badge; opening the tab marks them read.
 - Same tables and policies as before (public.notifications, notification_reads;
   services/notificationService.js). Shift reminders are unchanged (16F).
+- Messages are in-app only: nothing sends them as phone push alerts (the old
+  send-push Edge Function is still deployed on Supabase but nothing calls it; it
+  can be deleted). They are read on the phone only: the PC has no inbox.
 
 --------------------------------------------------------------------------------
 16N. ELD PAGE: DISPATCH BRAIN (EldView.vue, services/dispatchBrainService.js)
@@ -1109,9 +1112,47 @@ LEADER ELD EXTENSION: "COPY SHIFT/CYCLE INFO" BUTTON
   the extension's folder) so it can open Chrome while the owner signs in, or the owner
   copies the response (F12 -> Network -> Copy response) and uploads the .zip.
 
+KNOWN ISSUES FROM THE AUDITS (October - December 2026, not fixed; each was
+re-checked against the code and the live project in December 2026)
+- Security:
+  * Check-in trusts the location the phone sends: _cb_office_distance never looks
+    at p_accuracy_m, and a fake-location app or browser developer tools pass the
+    office radius. At least reject readings whose accuracy is worse than the radius.
+  * register_team is open to signed-out callers (GRANT ... TO anon): anyone can
+    create teams and logins, and "Username is already taken" reveals usernames.
+  * Supabase security advisor: leaked password protection is off (Authentication
+    settings); pg_net is installed in the public schema; login_email and
+    cb_distance_m have no fixed search_path.
+  * SAFETY_BOARD_dynamic.xlsx (fleet data) is committed to the repository.
+- Data:
+  * Saving a driver sends the whole row (supabaseService.updateDriver ->
+    driverToRow), so two people editing different fields of one driver overwrite
+    each other (last save wins). Send only the changed fields.
+  * A note being typed is replaced when a live update for that driver arrives
+    (DriverRow.vue watches driver.notes).
+  * "Last checked" uses the browser's clock (new Date() in DriverRow.vue), so a
+    computer with the wrong time makes rows look fresh or overdue for everyone.
+  * fetchAttendance reads at most 1000 rows per call.
+- Check-in: an open check-in blocks the next check-in ("You are already checked
+  in. Check out first") until its shift ended 8 hours ago, and the late check-out
+  is then recorded with the wrong time.
+- Clean-up: unused files (server/, supabase_activities_migration.sql,
+  src/services/storageService.js, excelService.js, SupabaseConnectModal.vue,
+  tests/activity_accountability.test.js); no CI and no unit tests for
+  src/config/shifts.js, which must match the database's shift rules.
+- Edge Functions live on Supabase (December 2026): shift-reminders (16F, source in
+  supabase/functions), send-push (unused, 16M) and extension-session (deployed on
+  2026-12-07, JWT verification on). The source of extension-session is in no branch
+  of this repository: find out what uses it (probably the Leader ELD extension)
+  before changing or deleting it, and add its source here.
+
 --------------------------------------------------------------------------------
 17. CHANGE LOG
 --------------------------------------------------------------------------------
+DECEMBER 2026 - DOCS: KNOWN ISSUES AND MESSAGES:
+- 16R lists the open findings from the audits; 16M says messages are in-app and
+  phone-only (no push, no PC inbox).
+
 DECEMBER 2026 - LIGHT / DARK MODE:
 - Device / Light / Dark in Profile -> Appearance and a sun / moon button in the
   sidebar; dark token values in industry.css; navy chrome stays navy (16Q).

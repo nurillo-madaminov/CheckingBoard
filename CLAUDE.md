@@ -43,3 +43,14 @@ live Supabase project "CheckingBoard", id `pwxtnfokojkwryciryew` (Supabase MCP t
   - keep scripts in the ignored `scratch/` folder.
 - **`npm test`** needs a Supabase test project (`TEST_SUPABASE_URL` / `TEST_SUPABASE_ANON_KEY`); it has
   never been run here.
+- **Live sync (Realtime)** can be faked in Playwright with `page.routeWebSocket(/realtime/, ws => …)`:
+  messages are JSON arrays `[join_ref, ref, topic, event, payload]`; reply `phx_reply` with
+  `{status: 'ok'}`, and send `presence_state` / `presence_diff` for presence.
+- **Edge Functions** (`supabase/functions`, shared code in `_shared/`): type-check with `deno check`
+  (install deno with `npm i deno` in a scratch folder, not in the repo). Deploy with the Supabase MCP
+  `deploy_edge_function`, sending `index.ts` and `../_shared/push.ts`; `shift-reminders` has
+  `verify_jwt: false` (it checks its own secret).
+- **Live checks from the session:** the cloud environment "CheckingBoard" allows
+  `pwxtnfokojkwryciryew.supabase.co` and `checkingboard.vercel.app`. Node needs
+  `NODE_USE_ENV_PROXY=1 NODE_EXTRA_CA_CERTS=/root/.ccr/ca-bundle.crt`. To see what is live, fetch the
+  site's `assets/index-*.js` and search it for the new text.
