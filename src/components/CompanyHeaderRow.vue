@@ -8,6 +8,18 @@
     @dragover.prevent="$emit('company-drag-over', { event: $event, company })"
     @drop.prevent="$emit('company-drop', { event: $event, company })"
   >
+    <!-- Ticks all of this company's shown drivers (managers) -->
+    <div v-if="selectable" class="sel" @click.stop>
+      <input
+        type="checkbox"
+        :checked="selectState === 'all'"
+        :indeterminate.prop="selectState === 'some'"
+        :disabled="!drivers.length"
+        :aria-label="`Select the drivers of ${company.name}`"
+        @click="$emit('toggle-select')"
+      />
+    </div>
+
     <!-- Chevron cell doubles as the company drag handle -->
     <div
       class="chev-cell"
@@ -23,6 +35,7 @@
     <div class="cell head">
       <span class="name" :title="company.name">{{ company.name }}</span>
       <span v-if="company.note" class="tag tag-outline">{{ company.note }}</span>
+      <span v-if="dropPosition === 'into'" class="tag tag-outline drop-tag">Move here</span>
     </div>
     <div class="cell stat" title="Drivers without a sign">
       <span v-if="unsignedCount" class="unsigned">{{ unsignedCount }} no sign</span>
@@ -65,11 +78,15 @@ const props = defineProps({
   // Editing or deleting companies is manager-only (adding drivers is not)
   canManageFleet: { type: Boolean, default: false },
   isDragging: { type: Boolean, default: false },
-  dropPosition: { type: String, default: '' }
+  // 'before' | 'after' (a company is dragged over) | 'into' (drivers are dragged over)
+  dropPosition: { type: String, default: '' },
+  selectable: { type: Boolean, default: false },
+  // 'none' | 'some' | 'all' of the shown drivers ticked
+  selectState: { type: String, default: 'none' }
 });
 
 const emit = defineEmits([
-  'edit-company', 'delete-company', 'toggle-collapse',
+  'edit-company', 'delete-company', 'toggle-collapse', 'toggle-select',
   'company-drag-start', 'company-drag-end', 'company-drag-over', 'company-drop'
 ]);
 
@@ -87,6 +104,7 @@ const freshSegs = computed(() => FRESHNESS_LEVELS.map(level => ({
 const dropStyle = computed(() => {
   if (props.dropPosition === 'before') return { boxShadow: 'inset 0 2px 0 var(--color-accent)' };
   if (props.dropPosition === 'after') return { boxShadow: 'inset 0 -2px 0 var(--color-accent)' };
+  if (props.dropPosition === 'into') return { boxShadow: 'inset 0 0 0 2px var(--color-accent)' };
   return null;
 });
 
@@ -104,6 +122,9 @@ function onDragStart(e) {
   cursor: pointer; position: sticky; top: 35px; z-index: 4; user-select: none;
 }
 .group.is-dragging { opacity: 0.35; }
+.sel { height: 100%; display: grid; place-items: center; }
+.sel input { width: 16px; height: 16px; margin: 0; accent-color: var(--color-accent); cursor: pointer; }
+.sel input:disabled { cursor: default; }
 .chev-cell { height: 100%; display: grid; place-items: center; cursor: grab; }
 .chev { color: var(--color-neutral-700); transition: transform 120ms; }
 .chev.is-open { transform: rotate(90deg); }

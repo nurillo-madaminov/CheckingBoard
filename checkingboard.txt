@@ -25,6 +25,9 @@ not check in. "Manager-only" in this file means manager or supervisor.
 DESKTOP SIDEBAR (16K), top to bottom:
 - Board: live checking only. Status filters above the table (Home and Shop
   separate), a Check button on every row, Mark all not checked for managers (16I).
+  Managers and supervisors rearrange the board (drag, or tick several drivers and
+  move them to a company) and press Apply so teammates see it (16T); staff drags
+  save at once.
 - ELD (16N): Dispatch Brain check, search and assistant; shown when it answers.
 - Fleet (everyone): all drivers with filters and bulk changes, companies, Add
   driver, Reset fleet to Ready, and the driver page (16K).
@@ -106,7 +109,9 @@ C. DATA ISOLATION BETWEEN TEAMS:
 
 D. LIVE SYNC:
 - Supabase Realtime postgres_changes on companies and drivers: any check, sign,
-  status change, note or reorder by one dispatcher appears on teammates' screens.
+  status change, note or edit by one dispatcher appears on teammates' screens. An
+  arrangement of the board (order of drivers and companies, drivers moved between
+  companies) made by a manager or supervisor reaches teammates only after Apply (16T).
   A broadcast (fleet_reset) adds the "Fleet reset to READY by another dispatcher"
   toast. The sidebar shows "Live · synced with your team" while connected.
 - Also live: activities (Reports, KPI cards, sidebar counts), attendance (16E) and
@@ -167,7 +172,8 @@ The dynamic table consists of 5 fixed-width columns with zero jitter:
   * In the main "CHECKING BOARD" tab: companies display action buttons (+ Add Driver,
     ✏️ Edit, 🗑️ Delete). + Add Company, all company actions (+ Add Driver, ✏️ Edit
     company name / note, 🗑️ Delete) and deleting drivers are MANAGERS ONLY; staff can
-    still edit drivers, reorder drivers and companies and change sign / status / notes.
+    still edit drivers, reorder drivers and companies (saved at once; managers and
+    supervisors apply their arrangement with Apply, 16T) and change sign / status / notes.
     The database enforces this too (INSERT / DELETE policies
     on companies and drivers require a manager, and the companies_guard_details trigger
     rejects company name / note changes from staff).
@@ -182,10 +188,15 @@ The dynamic table consists of 5 fixed-width columns with zero jitter:
    - Dragging cannot be triggered from driver name, dropdowns, notes, or buttons.
    - Prominent blue Excel-style insertion indicator (◀ --- ▶) dynamically shows
      whether the line will drop above or below the target row.
+   - (16T) For managers and supervisors a drag no longer saves: it goes into a board
+     draft that is applied with the Apply button. Staff drags still save at once.
+     Several ticked drivers move together, and a driver can be dropped on a company
+     header (end of that company).
 2. Companies:
    - Reordering is restricted STRICTLY to the company order number (#) cell on the left.
    - Full-width blue insertion guide line indicates target placement.
-   - Reordering smoothly updates company order across state, storage, and Supabase.
+   - Reordering updates the company order across state and Supabase: at once for
+     staff, after Apply for managers and supervisors (16T).
 3. Bottom Sheet Tabs:
    - The first tab (CHECKING BOARD) is fixed and locked in position 0.
    - All other tabs (tabs 1..N) can be reordered via drag-and-drop with vertical blue
@@ -593,6 +604,7 @@ square hairline-bordered objects. The only warm color is the signal
   Tashkent and Eastern clocks, live indicator, and your name (opens Profile settings)
   with sign-out. The old top bar (StatsBar), Excel bottom bar (BottomTabs) and the
   status color editor (StatusConfigModal) were removed.
+- (16T: for managers and supervisors, drag by # no longer saves until Apply.)
 - Board (CheckingBoardTable.vue): title + search ("/" focuses it), Reset to Ready,
   + Company (managers). KPI cards: active drivers with a status mix bar, checked in
   the last hour, overdue 4h+ (click jumps to the oldest), actions this shift with
@@ -1133,8 +1145,8 @@ re-checked against the code and the live project in December 2026)
 - Check-in: an open check-in blocks the next check-in ("You are already checked
   in. Check out first") until its shift ended 8 hours ago, and the late check-out
   is then recorded with the wrong time.
-- Clean-up: no CI and no unit tests for
-  src/config/shifts.js, which must match the database's shift rules.
+- Clean-up: no CI. Unit tests exist for the board draft (npm run test:unit, 16T) but
+  still none for src/config/shifts.js, which must match the database's shift rules.
 - Edge Functions live on Supabase (December 2026): shift-reminders (16F, source in
   supabase/functions), send-push (unused, 16M) and extension-session (deployed on
   2026-12-07, JWT verification on). The source of extension-session is in no branch
@@ -1172,8 +1184,96 @@ D. Supabase advisor findings: login_email and cb_distance_m have
 
 
 --------------------------------------------------------------------------------
+16T. BOARD: APPLY AND MOVING SEVERAL DRIVERS (DECEMBER 2026; supersedes the "reorders save
+     at once" lines in 0, 5, 6 and 16B for managers and supervisors)
+--------------------------------------------------------------------------------
+No database change. Code: src/utils/boardDraft.js (pure functions), App.vue,
+CheckingBoardTable.vue, DriverRow.vue, CompanyHeaderRow.vue; tests/board_draft.test.js
+(npm run test:unit).
+
+A. WHAT IS LIVE AND WHAT WAITS
+- Waits for Apply (managers and supervisors only): order of drivers, order of
+  companies, and moving drivers between companies (by drag or by "Move to company").
+  Until then only that person sees it.
+- Still live, as before: sign, status, notes, flag and Check; adding, editing and
+  deleting a driver or company; everything on the Fleet page (its bulk move too).
+- Staff (role staff): unchanged, a drag saves at once (rpc save_driver_order /
+  save_company_order, only the rows that changed). Staff have no checkboxes.
+
+B. STATE (App.vue)
+- `companies` and `drivers` stay the server's truth and keep receiving live updates.
+  `boardDraft` is null or { companyOrder, driverOrder, moves: { driverId: companyId } }.
+  Computed `boardCompanies` / `boardDrivers` = server + draft; only the Board gets
+  them, every other page gets the server lists. A teammate's status or note change
+  therefore still shows on the board during a draft.
+- Overlay rules: ids in the draft order first, in that order; ids the draft does not
+  know (added meanwhile) follow in server order; ids gone from the server are ignored;
+  a move to a company that no longer exists is ignored.
+- `diffBoard` compares id SEQUENCES and company ids with the server (server numbers
+  can have gaps), so dragging something back to where it was means no changes: the
+  draft is dropped and the bar disappears. It gives the rows to save (renumbered
+  1..n, only where the number or company differs) and the summary.
+- Apply: saves the company order, then the driver order, through `persist`. On success
+  the new order / company is merged onto the CURRENT lists (not a snapshot), the draft
+  is cleared and a toast says "Board updated / Teammates see the new arrangement". On
+  failure the draft is kept so Apply can be tried again. Buttons are disabled and
+  drags ignored while applying. Discard clears the draft without asking.
+- The draft lives in memory: it is cleared on sign-out / leaving the team; a reload
+  loses it (a beforeunload warning appears while there are changes); sign out asks
+  first (askConfirm). Going to another page inside the app keeps it.
+
+C. GUARDS
+- Inline edits (status, sign, note, flag, Check, driver page) always keep the SERVER
+  company and order number (updateDriver), so they never leak a pending move.
+- Edit dialog: it shows the company the row has on the board. Left as shown, the
+  server company is kept and the move stays pending; another company picked there is
+  saved now and that driver's pending move is dropped.
+- Deleting a company deletes its drivers, so while a pending move goes into or out of
+  it the delete dialog does not open (error toast: apply or discard first).
+- Fleet bulk "Move to company" drops the pending moves of those drivers.
+
+D. BOARD UI (managers and supervisors)
+- Apply bar above the table (outside the scrolling part, so always visible), only
+  while there are changes: "Not applied yet · 3 drivers change company · order
+  changed. Only you see this." (role="status") with Discard and Apply.
+  "order changed" = drivers or companies rearranged beyond changing company.
+- Ticks: a checkbox per driver row and one per company header (ticks that company's
+  shown drivers; partly ticked shows as indeterminate; it does not open or close the
+  company; disabled when the company shows no drivers). Shift+click ticks the visible
+  rows between two clicks. Ticks follow what is shown: drivers deleted or filtered out
+  by the tab or search are unticked. Esc clears ticks (after clearing a search).
+- Bulk bar (same navy look as Fleet's) while drivers are ticked: "N selected", "Move
+  to company…", Clear. Choosing a company puts them at the end of it in the draft,
+  clears the ticks and opens that company. No other bulk actions here.
+- Drag by #: a ticked row moves all ticked drivers (relative order kept), an unticked
+  row only itself. Companies are collapsed by default, so drivers can also be dropped
+  on a company header: they go to the end of that company (outline and "Move here" tag
+  on the header). Works for staff too (saved at once).
+- The tick column is only there for managers and supervisors; the column head, company
+  rows and driver rows share the same grid (--board-cols, with --board-rest for the
+  other columns) at every width.
+
+E. TESTS
+- npm run test:unit: overlay (driver added / deleted, company deleted during a draft),
+  multi-move order, drop next to a moved driver, drag back with gappy numbers.
+- Checked in a browser with a faked Supabase (Playwright, scratch/ is not committed):
+  no write before Apply, status change on a moved driver sends only status columns,
+  Apply rows, Discard, failed Apply keeps the bar, delete company blocked, drop on a
+  collapsed header, Shift range, a live teammate change during a draft, staff saves at
+  once.
+
+--------------------------------------------------------------------------------
 17. CHANGE LOG
 --------------------------------------------------------------------------------
+DECEMBER 2026 - BOARD: APPLY AND MOVING SEVERAL DRIVERS (16T):
+- Managers and supervisors: rearranging the board (driver order, company order,
+  drivers between companies) is a draft until Apply; teammates see nothing before it.
+  Apply / Discard bar above the table. Tick several drivers (checkbox per row and per
+  company, Shift+click range) and "Move to company…", drag them together, or drop
+  drivers on a company header. Staff drags still save at once. Status, notes, flag and
+  Check stay live. New src/utils/boardDraft.js with unit tests (npm run test:unit).
+  No database change.
+
 DECEMBER 2026 - HARDENING (16S):
 - Last checked uses the server clock; check-in/out refuses a vague GPS reading;
   Create a Team counts every attempt and is limited per IP; two helper functions get

@@ -1,5 +1,5 @@
 <template>
-  <div class="board-page">
+  <div :class="['board-page', { 'has-select': canManageFleet }]">
     <!-- Title, search, actions -->
     <div class="top">
       <div class="title-block">
@@ -90,8 +90,28 @@
 
     <!-- Board -->
     <div class="cb-panel board">
+      <!-- Managers and supervisors: an arrangement waits here until Apply; teammates see nothing before -->
+      <div v-if="boardChanges" class="applybar">
+        <span class="apply-text" role="status">{{ boardSummary }}</span>
+        <span class="cb-spacer"></span>
+        <button type="button" class="btn btn-secondary" :disabled="applying" @click="$emit('discard-board')">Discard</button>
+        <button type="button" class="btn btn-primary" :disabled="applying" @click="$emit('apply-board')">{{ applying ? 'Applying…' : 'Apply' }}</button>
+      </div>
+
+      <!-- Drivers are ticked: move them to a company together -->
+      <div v-if="canManageFleet && ticked.size" class="bulk cb-chrome" role="region" aria-label="Bulk actions">
+        <span class="bulk-count">{{ ticked.size }} selected</span>
+        <span class="cb-spacer"></span>
+        <select class="input compact bulk-select" value="" aria-label="Move the selected drivers to a company" :disabled="applying" @change="bulkMove($event.target.value); $event.target.value = ''">
+          <option value="">Move to company…</option>
+          <option v-for="c in companies" :key="c.id" :value="c.id">{{ c.name }}</option>
+        </select>
+        <button type="button" class="cb-link bulk-clear" @click="clearTicks">Clear</button>
+      </div>
+
       <div ref="scrollRef" class="cb-scroll board-scroll" @dragover.prevent @drop.prevent="onContainerDrop">
         <div class="col-head">
+          <div v-if="canManageFleet" class="sel-head" aria-hidden="true"></div>
           <div class="center">
             <!-- Opens or closes every company -->
             <button
@@ -127,6 +147,9 @@
             :canManageFleet="canManageFleet"
             :isDragging="draggedCompanyId === group.company.id"
             :dropPosition="dropTargetCompany?.companyId === group.company.id ? dropTargetCompany.position : ''"
+            :selectable="canManageFleet"
+            :selectState="selectStateOf(group)"
+            @toggle-select="toggleGroupTicks(group)"
             @toggle-collapse="toggleCompanyCollapse(group.company.id)"
             @edit-company="$emit('edit-company', group.company)"
             @delete-company="$emit('delete-company', group.company.id)"
@@ -142,7 +165,10 @@
               :driver="row.driver"
               :orderIndex="row.n"
               :isActive="selectedDriverId === row.driver.id"
-              :isDragging="draggedDriverId === row.driver.id"
+              :isDragging="draggedDriverIds.includes(row.driver.id)"
+              :selectable="canManageFleet"
+              :ticked="ticked.has(row.driver.id)"
+              @tick="onTick"
               :dropPosition="dropTarget?.driverId === row.driver.id ? dropTarget.position : ''"
               :canDelete="canManageFleet && currentTab.id === 'CHECKING_BOARD'"
               @select-row="$emit('select-driver', $event)"
@@ -176,7 +202,7 @@
 </template>
 
 <script setup>
-import { ref, computed, nextTick, onMounted, onUnmounted, onActivated, onDeactivated } from 'vue';
+import { ref, computed, watch, nextTick, onMounted, onUnmounted, onActivated, onDeactivated } from 'vue';
 import CompanyHeaderRow from './CompanyHeaderRow.vue';
 import DriverRow from './DriverRow.vue';
 import { BOTTOM_TABS } from '../config/statusConfig';
@@ -197,12 +223,15 @@ const props = defineProps({
   // Today's action records, for the "Actions this shift" card
   todayActivities: { type: Array, default: () => [] },
   // Off while a dialog is open
-  keyboardEnabled: { type: Boolean, default: true }
+  keyboardEnabled: { type: Boolean, default: true },
+  // The arrangement waiting for Apply: null, or { movedCount, driverOrderChanged, companyOrderChanged }
+  boardChanges: { type: Object, default: null },
+  applying: { type: Boolean, default: false }
 });
 
 const emit = defineEmits([
   'edit-driver', 'delete-driver', 'update-driver', 'edit-company', 'delete-company',
-  'select-driver', 'reorder-driver', 'reorder-company',
+  'select-driver', 'move-drivers', 'reorder-company', 'apply-board', 'discard-board',
   'select-tab', 'reorder-tabs', 'update:searchQuery', 'mark-all-unchecked'
 ]);
 
@@ -263,6 +292,85 @@ const noResults = computed(() => !!searchText.value && groups.value.length === 0
 
 // Drivers in board order that are on screen (for ↑ ↓)
 const visibleIds = computed(() => groups.value.flatMap(g => (g.expanded ? g.rows.map(r => r.driver.id) : [])));
+
+// ---------------- ticking drivers (managers and supervisors) ----------------
+const ticked = ref(new Set());
+const lastTickedId = ref('');
+
+// Drivers on screen in the current tab and search (collapsed companies included), in board order
+const shownIds = computed(() => groups.value.flatMap(g => g.drivers.map(d => d.id)));
+
+// Ticks follow what is shown: drivers deleted, filtered out or moved to another tab are dropped
+watch(shownIds, (list) => {
+  if (!ticked.value.size) return;
+  const shown = new Set(list);
+  if ([...ticked.value].some(id => !shown.has(id))) {
+    ticked.value = new Set([...ticked.value].filter(id => shown.has(id)));
+  }
+});
+
+function tickedInBoardOrder() {
+  return shownIds.value.filter(id => ticked.value.has(id));
+}
+
+function clearTicks() {
+  ticked.value = new Set();
+  lastTickedId.value = '';
+}
+
+// Click ticks one; Shift+click ticks (or unticks) every visible row between it and the last click
+function onTick({ id, shift }) {
+  if (!props.canManageFleet) return;
+  const want = !ticked.value.has(id);
+  const next = new Set(ticked.value);
+  const ids = visibleIds.value;
+  const a = ids.indexOf(lastTickedId.value);
+  const b = ids.indexOf(id);
+  if (shift && a !== -1 && b !== -1) {
+    for (let i = Math.min(a, b); i <= Math.max(a, b); i++) {
+      if (want) next.add(ids[i]);
+      else next.delete(ids[i]);
+    }
+  } else if (want) next.add(id);
+  else next.delete(id);
+  ticked.value = next;
+  lastTickedId.value = id;
+}
+
+function selectStateOf(group) {
+  const n = group.drivers.filter(d => ticked.value.has(d.id)).length;
+  if (!n) return 'none';
+  return n === group.drivers.length ? 'all' : 'some';
+}
+
+function toggleGroupTicks(group) {
+  if (!props.canManageFleet) return;
+  const next = new Set(ticked.value);
+  if (selectStateOf(group) === 'all') group.drivers.forEach(d => next.delete(d.id));
+  else group.drivers.forEach(d => next.add(d.id));
+  ticked.value = next;
+}
+
+function bulkMove(companyId) {
+  if (!companyId || applyingOrEmpty()) return;
+  const ids = tickedInBoardOrder();
+  collapsedCompanies.value[companyId] = false;
+  clearTicks();
+  emit('move-drivers', { ids, target: { companyId } });
+}
+
+function applyingOrEmpty() {
+  return props.applying || !ticked.value.size;
+}
+
+const boardSummary = computed(() => {
+  const c = props.boardChanges;
+  if (!c) return '';
+  const parts = ['Not applied yet'];
+  if (c.movedCount) parts.push(`${c.movedCount} ${c.movedCount === 1 ? 'driver changes' : 'drivers change'} company`);
+  if (c.driverOrderChanged || c.companyOrderChanged) parts.push('order changed');
+  return `${parts.join(' · ')}. Only you see this.`;
+});
 
 // ---------------- KPI cards ----------------
 const now = ref(Date.now());
@@ -357,10 +465,16 @@ function onSearchEscape(e) {
 function handleKey(e) {
   if (!props.keyboardEnabled || e.ctrlKey || e.metaKey || e.altKey) return;
   const tag = (e.target.tagName || '').toLowerCase();
-  if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
+  // A ticked checkbox keeps the focus: the board's keys still work there
+  const isTick = tag === 'input' && e.target.type === 'checkbox';
+  if (!isTick && (tag === 'input' || tag === 'textarea' || tag === 'select')) return;
 
   if (e.key === 'Escape' && props.searchQuery) {
     emit('update:searchQuery', '');
+    return;
+  }
+  if (e.key === 'Escape' && ticked.value.size) {
+    clearTicks();
     return;
   }
   if (e.key === '/') {
@@ -404,16 +518,17 @@ onUnmounted(() => {
 });
 
 // ---------------- driver drag & drop ----------------
-const draggedDriverId = ref(null);
+// Dragging a ticked row moves every ticked driver; dragging an unticked row moves only that one.
+const draggedDriverIds = ref([]);
 const dropTarget = ref(null); // { driverId, position }
 
 function handleDragStart(driverId) {
-  draggedDriverId.value = driverId;
+  draggedDriverIds.value = ticked.value.has(driverId) ? tickedInBoardOrder() : [driverId];
   dropTarget.value = null;
 }
 
 function handleDragEnd() {
-  draggedDriverId.value = null;
+  draggedDriverIds.value = [];
   dropTarget.value = null;
 }
 
@@ -423,7 +538,7 @@ function dropPositionOf(event) {
 }
 
 function handleRowDragOver({ event, driver }) {
-  if (!draggedDriverId.value || draggedDriverId.value === driver.id) {
+  if (!draggedDriverIds.value.length || draggedDriverIds.value.includes(driver.id)) {
     dropTarget.value = null;
     return;
   }
@@ -431,13 +546,15 @@ function handleRowDragOver({ event, driver }) {
   dropTarget.value = { driverId: driver.id, position: dropPositionOf(event) };
 }
 
+function emitDriverMove(target) {
+  const ids = draggedDriverIds.value;
+  emit('move-drivers', { ids, target });
+  if (ids.length > 1) clearTicks();
+}
+
 function handleRowDrop() {
-  if (draggedDriverId.value && dropTarget.value && draggedDriverId.value !== dropTarget.value.driverId) {
-    emit('reorder-driver', {
-      draggedId: draggedDriverId.value,
-      targetId: dropTarget.value.driverId,
-      position: dropTarget.value.position
-    });
+  if (draggedDriverIds.value.length && dropTarget.value) {
+    emitDriverMove({ targetId: dropTarget.value.driverId, position: dropTarget.value.position });
   }
   handleDragEnd();
 }
@@ -457,6 +574,12 @@ function handleCompanyDragEnd() {
 }
 
 function handleCompanyDragOver({ event, company }) {
+  // Driver(s) dropped on a company header go to the end of that company
+  if (draggedDriverIds.value.length) {
+    event.dataTransfer.dropEffect = 'move';
+    dropTargetCompany.value = { companyId: company.id, position: 'into' };
+    return;
+  }
   if (!draggedCompanyId.value || draggedCompanyId.value === company.id) {
     dropTargetCompany.value = null;
     return;
@@ -465,7 +588,14 @@ function handleCompanyDragOver({ event, company }) {
   dropTargetCompany.value = { companyId: company.id, position: dropPositionOf(event) };
 }
 
-function handleCompanyDrop() {
+function handleCompanyDrop({ company }) {
+  if (draggedDriverIds.value.length) {
+    collapsedCompanies.value[company.id] = false;
+    emitDriverMove({ companyId: company.id });
+    handleDragEnd();
+    handleCompanyDragEnd();
+    return;
+  }
   if (draggedCompanyId.value && dropTargetCompany.value && draggedCompanyId.value !== dropTargetCompany.value.companyId) {
     emit('reorder-company', {
       draggedId: draggedCompanyId.value,
@@ -528,10 +658,12 @@ function tabDropStyle(tabId) {
 
 <style scoped>
 .board-page {
-  --board-num-col: 52px;
-  --board-cols: 52px minmax(240px, 1.3fr) 128px 168px 108px minmax(160px, 1.6fr) 100px;
+  --board-rest: 52px minmax(240px, 1.3fr) 128px 168px 108px minmax(160px, 1.6fr) 100px;
+  --board-cols: var(--board-rest);
   height: 100%; display: flex; flex-direction: column; gap: 14px; padding: 18px 20px 20px; min-height: 0;
 }
+/* Managers get a tick column in front of the others; the head, company rows and driver rows share it */
+.board-page.has-select { --board-cols: 32px var(--board-rest); }
 .top { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .title-block { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
 .search { position: relative; width: 300px; min-width: 160px; flex-shrink: 1; }
@@ -583,6 +715,19 @@ function tabDropStyle(tabId) {
 }
 .toggle-all:hover { background: var(--color-accent-100); border-color: var(--color-accent); color: var(--color-accent-800); }
 .toggle-all:active { background: var(--color-accent-200); }
+.applybar {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap; flex-shrink: 0; padding: 8px 12px;
+  background: var(--color-accent-100); border-bottom: 1px solid var(--color-divider); box-shadow: inset 4px 0 0 var(--color-accent);
+}
+.apply-text { font-size: 13px; font-weight: 500; color: var(--color-accent-900); }
+.bulk {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap; flex-shrink: 0; padding: 8px 12px;
+  background: var(--color-accent-900); color: var(--color-bg);
+}
+.bulk-count { font-weight: 600; font-size: 14px; }
+.compact { width: auto; min-height: 34px; font-size: 13px; background-color: var(--color-neutral-100); }
+.bulk-select { background-color: var(--color-accent-800); color: var(--color-bg); border-color: var(--color-accent-600); }
+.bulk-clear { color: var(--color-accent-200); }
 .empty { padding: 48px; text-align: center; color: var(--color-neutral-700); font-size: 14px; }
 .group-empty {
   display: flex; align-items: center; gap: 8px; padding: 10px 16px 10px 64px;
@@ -609,8 +754,7 @@ function tabDropStyle(tabId) {
 
 @media (max-width: 1240px) {
   .board-page {
-    --board-num-col: 44px;
-    --board-cols: 44px minmax(170px, 1.4fr) 108px 140px 80px minmax(90px, 1fr) 92px;
+    --board-rest: 44px minmax(170px, 1.4fr) 108px 140px 80px minmax(90px, 1fr) 92px;
   }
   .board-foot { display: none; }
 }
@@ -620,8 +764,7 @@ function tabDropStyle(tabId) {
 /* Narrow: the toolbar wraps under the title, columns get tighter (the board scrolls sideways) */
 @media (max-width: 900px) {
   .board-page {
-    --board-num-col: 36px;
-    --board-cols: 36px minmax(150px, 1.4fr) 96px 124px 72px minmax(110px, 1fr) 88px;
+    --board-rest: 36px minmax(150px, 1.4fr) 96px 124px 72px minmax(110px, 1fr) 88px;
     gap: 10px; padding: 12px;
   }
   .title-block { flex: 1 1 100%; }
