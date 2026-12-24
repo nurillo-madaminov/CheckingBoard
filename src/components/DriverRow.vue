@@ -1,7 +1,7 @@
 <template>
   <div
     :data-driver-id="driver.id"
-    :class="['row', { 'is-selected': isActive, 'is-flagged': flagged, 'is-overdue': fresh.level === 'overdue', 'is-dragging': isDragging }]"
+    :class="['row', { 'is-selected': isActive, 'is-ticked': ticked, 'is-flagged': flagged, 'is-overdue': fresh.level === 'overdue', 'is-dragging': isDragging }]"
     :style="rowStyle"
     @click="$emit('select-row', driver.id)"
     @mouseenter="hover = true"
@@ -9,6 +9,16 @@
     @dragover.prevent="$emit('row-dragover', { event: $event, driver })"
     @drop.prevent="$emit('row-drop', { event: $event, driver })"
   >
+    <!-- Tick (managers): several drivers can be moved together -->
+    <div v-if="selectable" class="sel" @click.stop>
+      <input
+        type="checkbox"
+        :checked="ticked"
+        :aria-label="`Select ${driver.name}`"
+        @click="$emit('tick', { id: driver.id, shift: $event.shiftKey })"
+      />
+    </div>
+
     <!-- # : the only drag handle -->
     <div
       class="num"
@@ -113,10 +123,13 @@ const props = defineProps({
   isDragging: { type: Boolean, default: false },
   // 'before' | 'after' while another row is dragged over this one
   dropPosition: { type: String, default: '' },
-  canDelete: { type: Boolean, default: false }
+  canDelete: { type: Boolean, default: false },
+  // Managers and supervisors can tick drivers
+  selectable: { type: Boolean, default: false },
+  ticked: { type: Boolean, default: false }
 });
 
-const emit = defineEmits(['update', 'delete', 'edit', 'select-row', 'drag-start', 'drag-end', 'row-dragover', 'row-drop']);
+const emit = defineEmits(['update', 'delete', 'edit', 'tick', 'select-row', 'drag-start', 'drag-end', 'row-dragover', 'row-drop']);
 
 const hover = ref(false);
 const localNotes = ref(props.driver.notes || '');
@@ -201,6 +214,10 @@ function onDragStart(e) {
 .row.is-flagged { background: color-mix(in srgb, var(--color-accent) 9%, transparent); }
 .row.is-selected { background: var(--color-accent-100); box-shadow: inset 0 0 0 1px var(--color-accent); }
 .row.is-dragging { opacity: 0.35; }
+.row.is-ticked { background: color-mix(in srgb, var(--color-accent) 12%, transparent); }
+.row.is-ticked.is-selected { background: var(--color-accent-100); }
+.sel { height: 100%; display: grid; place-items: center; }
+.sel input { width: 16px; height: 16px; margin: 0; accent-color: var(--color-accent); cursor: pointer; }
 
 .num {
   height: 100%; display: flex; align-items: center; justify-content: center; gap: 5px;

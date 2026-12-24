@@ -96,8 +96,10 @@ VITE_SUPABASE_ANON_KEY=your-anon-public-key</pre>
         <CheckingBoardTable
           v-if="activeView === 'board'"
           v-model:searchQuery="searchQuery"
-          :companies="companies"
-          :drivers="drivers"
+          :companies="boardCompanies"
+          :drivers="boardDrivers"
+          :boardChanges="boardHasChanges ? boardDiff.summary : null"
+          :applying="applyingBoard"
           :tabs="tabs"
           :activeTabId="activeTabId"
           :tabCounts="tabCounts"
@@ -108,8 +110,10 @@ VITE_SUPABASE_ANON_KEY=your-anon-public-key</pre>
           @select-driver="selectedDriverId = $event"
           @select-tab="activeTabId = $event"
           @reorder-tabs="handleReorderTabs"
-          @reorder-driver="handleReorderDriver"
+          @move-drivers="handleMoveDrivers"
           @reorder-company="handleReorderCompany"
+          @apply-board="applyBoard"
+          @discard-board="discardBoard"
           @edit-driver="openEditDriverModal"
           @delete-driver="deleteDriver"
           @update-driver="updateDriver"
@@ -302,6 +306,10 @@ import { fetchActivities } from './services/activityService';
 import * as db from './services/supabaseService';
 import { isBrainConfigured, brainAccess, loadBrainAccess, resetBrainAccess, getEldCheck } from './services/dispatchBrainService';
 import { driverLabel as driverLabelOf, initials } from './utils/format';
+import {
+  overlayCompanies, overlayDrivers, moveDrivers, moveCompany, diffBoard,
+  draftWithDrivers, draftWithCompanies, dropMoves, mergeCompanyRows, mergeDriverRows
+} from './utils/boardDraft';
 
 // ---------------------------------------------------------------------------
 // State: everything comes from the shared team database
@@ -313,6 +321,22 @@ const isManager = computed(() => canManage(currentUser.value?.role));
 const authLoading = ref(isSupabaseConfigured);
 const companies = ref([]);
 const drivers = ref([]);
+// Board arrangement of a manager / supervisor that is not applied yet (see utils/boardDraft.js).
+// `companies` and `drivers` stay the server's truth and keep receiving live updates; only the
+// board shows them with the draft laid over.
+const boardDraft = ref(null);
+const applyingBoard = ref(false);
+const boardCompanies = computed(() => overlayCompanies(companies.value, boardDraft.value));
+const boardDrivers = computed(() => overlayDrivers(drivers.value, companies.value, boardDraft.value));
+const boardDiff = computed(() => diffBoard(companies.value, drivers.value, boardCompanies.value, boardDrivers.value));
+const boardHasChanges = computed(() => !!boardDraft.value && boardDiff.value.hasChanges);
+// A draft that equals the server again (dragged back, or a teammate applied the same) is dropped
+watch(() => !!boardDraft.value && !boardDiff.value.hasChanges, (empty) => {
+  if (empty && !applyingBoard.value) boardDraft.value = null;
+});
+function setBoardDraft(next) {
+  boardDraft.value = next;
+}
 const activityVersion = ref(0); // bumped when new actions arrive so open log views reload
 const attendanceVersion = ref(0); // bumped when a check-in / check-out arrives live
 const activeTabId = ref('CHECKING_BOARD');
@@ -641,6 +665,8 @@ function leaveTeam() {
   todayActivities.value = [];
   unreadCount.value = 0;
   confirmState.value = null;
+  boardDraft.value = null;
+  applyingBoard.value = false;
   activeView.value = 'board';
   openedDriverId.value = '';
 }
@@ -691,6 +717,7 @@ onMounted(async () => {
 onUnmounted(() => {
   leaveTeam();
   authSubscription?.unsubscribe();
+  window.removeEventListener('beforeunload', warnBeforeUnload);
   narrowQuery.removeEventListener('change', onNarrowChange);
   phoneQuery.removeEventListener('change', onPhoneChange);
   navigator.serviceWorker?.removeEventListener('message', onServiceWorkerMessage);
@@ -699,12 +726,36 @@ onUnmounted(() => {
 // ---------------------------------------------------------------------------
 // Session events
 // ---------------------------------------------------------------------------
-async function handleLogout() {
+async function signOut() {
   // Stop sending this person's alerts to this device (while still signed in)
   await forgetThisDevice();
   leaveTeam();
   await logoutUser();
 }
+
+function handleLogout() {
+  // The confirm dialog only exists in the desktop layout
+  if (boardHasChanges.value && !isPhone.value && currentUser.value) {
+    askConfirm({
+      title: 'Sign out without applying?',
+      body: 'Your board changes are not applied yet. If you sign out, they are lost and teammates never see them.',
+      ok: 'Sign out',
+      onConfirm: signOut
+    });
+    return;
+  }
+  return signOut();
+}
+
+// Closing or reloading the tab with an unapplied arrangement asks first
+function warnBeforeUnload(e) {
+  e.preventDefault();
+  e.returnValue = '';
+}
+watch(boardHasChanges, (has) => {
+  if (has) window.addEventListener('beforeunload', warnBeforeUnload);
+  else window.removeEventListener('beforeunload', warnBeforeUnload);
+});
 
 // ---------------------------------------------------------------------------
 // Toast / Alert Notification System
@@ -888,6 +939,11 @@ async function saveCompany(companyData) {
 // (their links are set to NULL; the name snapshots stay).
 function deleteCompany(companyId) {
   if (!isManager.value) return;
+  // Deleting a company deletes its drivers: a pending move into or out of it would be lost or misplaced
+  if (boardDiff.value.moves.some(m => m.from === companyId || m.to === companyId)) {
+    showErrorToast('Apply or discard board changes first', 'Some drivers are waiting to move into or out of this company.');
+    return;
+  }
   const comp = companies.value.find(c => c.id === companyId);
   const name = comp ? comp.name : 'this company';
   const driverCount = drivers.value.filter(d => d.companyId === companyId).length;
@@ -906,29 +962,21 @@ function deleteCompany(companyId) {
   });
 }
 
-// Company Reordering: only companies whose position changed are saved
+// Company Reordering. Staff: saved at once (only the companies whose position changed).
+// Managers and supervisors: goes into the board draft until Apply.
 async function handleReorderCompany({ draggedId, targetId, position }) {
-  if (draggedId === targetId) return;
-
-  const list = [...companies.value];
-  const draggedIdx = list.findIndex(c => c.id === draggedId);
-  const targetIdx = list.findIndex(c => c.id === targetId);
-  if (draggedIdx === -1 || targetIdx === -1) return;
-
-  const [draggedItem] = list.splice(draggedIdx, 1);
-  const newTargetIdx = list.findIndex(c => c.id === targetId);
-  const insertIdx = position === 'before' ? newTargetIdx : newTargetIdx + 1;
-  list.splice(insertIdx, 0, draggedItem);
-
-  const changed = [];
-  const renumbered = list.map((c, i) => {
-    if (c.order === i + 1) return c;
-    const moved = { ...c, order: i + 1 };
-    changed.push(moved);
-    return moved;
-  });
-  companies.value = renumbered;
-  await persist(db.saveCompanyOrder(changed), 'Company order not saved');
+  if (applyingBoard.value) return;
+  if (isManager.value) {
+    const next = moveCompany(boardCompanies.value, draggedId, { targetId, position });
+    if (next === boardCompanies.value) return;
+    setBoardDraft(draftWithCompanies(boardDraft.value, next));
+    return;
+  }
+  const next = moveCompany(companies.value, draggedId, { targetId, position });
+  if (next === companies.value) return;
+  const { companyRows } = diffBoard(companies.value, drivers.value, next, drivers.value);
+  companies.value = next;
+  await persist(db.saveCompanyOrder(companyRows), 'Company order not saved');
 }
 
 // ---------------------------------------------------------------------------
@@ -966,17 +1014,24 @@ function statusToast(driver) {
 }
 
 async function saveDriver(driverData) {
+  // The company the dialog was opened with (on the board it is the draft company)
+  const shownCompanyId = editingDriver.value?.companyId;
   closeDriverModal();
 
   if (driverData.id) {
     const idx = drivers.value.findIndex(d => d.id === driverData.id);
     if (idx === -1) return;
     const oldDriver = drivers.value[idx];
+    // Company left as shown: keep the server's company, a pending move stays pending.
+    // Another company picked: it is saved now and the pending move of this driver is dropped.
+    const companyUntouched = driverData.companyId === shownCompanyId;
+    const companyId = companyUntouched ? oldDriver.companyId : driverData.companyId;
+    if (!companyUntouched) setBoardDraft(dropMoves(boardDraft.value, [driverData.id]));
     const statusChanged = oldDriver.status !== driverData.status;
     const signChanged = oldDriver.sign !== driverData.sign;
     const updated = {
       ...oldDriver,
-      companyId: driverData.companyId,
+      companyId,
       unit: driverData.unit || '',
       name: driverData.name,
       sign: driverData.sign,
@@ -1024,44 +1079,60 @@ async function updateDriver(updatedDriver) {
   const oldDriver = drivers.value[idx];
   const statusChanged = oldDriver.status !== updatedDriver.status;
 
-  drivers.value[idx] = { ...updatedDriver };
+  // Board rows carry the draft company and position: an inline edit never changes either,
+  // so it must not leak a pending move to everyone
+  const next = { ...updatedDriver, companyId: oldDriver.companyId, orderIndex: oldDriver.orderIndex };
+  drivers.value[idx] = next;
   selectedDriverId.value = updatedDriver.id;
-  if (!(await persist(db.updateDriver(updatedDriver, oldDriver), 'Driver not saved'))) return;
+  if (!(await persist(db.updateDriver(next, oldDriver), 'Driver not saved'))) return;
 
   // Status changes are not logged; only the ⚡ action buttons write the log
   if (statusChanged) statusToast(updatedDriver);
 }
 
-// Driver Reordering: only drivers whose position or company changed are saved
-async function handleReorderDriver({ draggedId, targetId, position }) {
-  if (draggedId === targetId) return;
+// Moving drivers (a drag of one or several, a drop on a company, the bulk "Move to company").
+// target: { targetId, position } or { companyId } (see moveDrivers in utils/boardDraft.js).
+// Staff: saved at once (only the drivers whose position or company changed).
+// Managers and supervisors: goes into the board draft until Apply.
+async function handleMoveDrivers({ ids, target }) {
+  if (applyingBoard.value || !ids.length) return;
+  if (isManager.value) {
+    const next = moveDrivers(boardDrivers.value, ids, target);
+    if (next === boardDrivers.value) return;
+    setBoardDraft(draftWithDrivers(boardDraft.value, drivers.value, next));
+    selectedDriverId.value = ids[0];
+    return;
+  }
+  const next = moveDrivers(drivers.value, ids, target);
+  if (next === drivers.value) return;
+  const { driverRows } = diffBoard(companies.value, drivers.value, companies.value, next);
+  drivers.value = next;
+  selectedDriverId.value = ids[0];
+  await persist(db.saveDriverOrder(driverRows), 'Driver order not saved');
+}
 
-  const list = [...drivers.value];
-  const draggedIdx = list.findIndex(d => d.id === draggedId);
-  const targetIdx = list.findIndex(d => d.id === targetId);
-  if (draggedIdx === -1 || targetIdx === -1) return;
+// Apply: save the company order, then the driver order (only the changed rows). A failure keeps
+// the draft so it can be retried (persist reloads the real state and tells the user).
+async function applyBoard() {
+  if (!boardHasChanges.value || applyingBoard.value) return;
+  const diff = boardDiff.value;
+  applyingBoard.value = true;
+  try {
+    if (diff.companyRows.length && !(await persist(db.saveCompanyOrder(diff.companyRows), 'Board not updated'))) return;
+    if (diff.driverRows.length && !(await persist(db.saveDriverOrder(diff.driverRows), 'Board not updated'))) return;
+    // Onto the CURRENT lists: teammates' live changes since the arrangement was made stay
+    companies.value = sortCompanies(mergeCompanyRows(companies.value, diff.companyRows));
+    drivers.value = sortDrivers(mergeDriverRows(drivers.value, diff.driverRows, companies.value));
+    boardDraft.value = null;
+    showToast({ title: 'Board updated', message: 'Teammates see the new arrangement' });
+  } finally {
+    applyingBoard.value = false;
+  }
+}
 
-  const targetItem = list[targetIdx];
-  const [draggedItem] = list.splice(draggedIdx, 1);
-  const fromCompanyId = draggedItem.companyId;
-  const movedItem = { ...draggedItem, companyId: targetItem ? targetItem.companyId : fromCompanyId };
-
-  const newTargetIdx = list.findIndex(d => d.id === targetId);
-  const insertIdx = position === 'before' ? newTargetIdx : newTargetIdx + 1;
-  list.splice(insertIdx, 0, movedItem);
-
-  const changed = [];
-  const renumbered = list.map((d, i) => {
-    const moved = d.id === movedItem.id && movedItem.companyId !== fromCompanyId;
-    if (d.orderIndex === i + 1 && !moved) return d;
-    const next = { ...d, orderIndex: i + 1 };
-    changed.push(next);
-    return next;
-  });
-  drivers.value = renumbered;
-  selectedDriverId.value = draggedId;
-
-  await persist(db.saveDriverOrder(changed), 'Driver order not saved');
+function discardBoard() {
+  if (applyingBoard.value) return;
+  boardDraft.value = null;
 }
 
 // Manager only. Deleting a driver never touches past action records
@@ -1093,6 +1164,9 @@ async function bulkUpdateDrivers(list) {
   const byId = new Map(list.map(d => [d.id, d]));
   const oldById = new Map(drivers.value.map(d => [d.id, d]));
   const merged = list.map(patch => ({ ...oldById.get(patch.id), ...patch }));
+  // A company change made here is saved now: the pending board move of those drivers is replaced
+  const recompanied = list.filter(p => oldById.get(p.id) && oldById.get(p.id).companyId !== p.companyId).map(p => p.id);
+  if (recompanied.length) setBoardDraft(dropMoves(boardDraft.value, recompanied));
   drivers.value = sortDrivers(drivers.value.map(d => (byId.has(d.id) ? { ...d, ...byId.get(d.id) } : d)));
   if (await persist(Promise.all(merged.map(d => db.updateDriver(d, oldById.get(d.id)))), 'Drivers not saved')) {
     showToast({ title: `${list.length} ${list.length === 1 ? 'driver' : 'drivers'} updated`, message: 'Teammates see the change live' });
