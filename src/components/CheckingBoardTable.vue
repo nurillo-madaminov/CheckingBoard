@@ -66,25 +66,27 @@
 
     <!-- Filters, right above the table they filter -->
     <div class="filters">
-      <div class="seg status-seg" role="group" aria-label="Status">
-        <button
-          v-for="(tab, index) in tabs"
-          :key="tab.id"
-          type="button"
-          :class="['seg-btn', 'status-btn', { 'is-on': activeTabId === tab.id, 'is-drag': draggedTabId === tab.id }]"
-          :style="tabDropStyle(tab.id)"
-          :aria-pressed="activeTabId === tab.id ? 'true' : 'false'"
-          :draggable="index > 0"
-          :title="index > 0 ? `${tab.subtitle} · drag to reorder` : tab.subtitle"
-          @click="$emit('select-tab', tab.id)"
-          @dragstart="onTabDragStart(tab, index, $event)"
-          @dragend="onTabDragEnd"
-          @dragover.prevent="onTabDragOver(tab, index, $event)"
-          @drop.prevent="onTabDrop(index)"
-        >
-          <span>{{ index === 0 ? 'All active' : tab.label }}</span>
-          <span class="status-count">{{ tabCounts[tab.id] || 0 }}</span>
-        </button>
+      <div ref="stripRef" :class="['status-strip', { 'more-left': moreLeft, 'more-right': moreRight }]" @scroll="updateFades">
+        <div class="seg status-seg" role="group" aria-label="Status">
+          <button
+            v-for="(tab, index) in tabs"
+            :key="tab.id"
+            type="button"
+            :class="['seg-btn', 'status-btn', { 'is-on': activeTabId === tab.id, 'is-drag': draggedTabId === tab.id }]"
+            :style="tabDropStyle(tab.id)"
+            :aria-pressed="activeTabId === tab.id ? 'true' : 'false'"
+            :draggable="index > 0"
+            :title="index > 0 ? `${tab.subtitle} · drag to reorder` : tab.subtitle"
+            @click="$emit('select-tab', tab.id)"
+            @dragstart="onTabDragStart(tab, index, $event)"
+            @dragend="onTabDragEnd"
+            @dragover.prevent="onTabDragOver(tab, index, $event)"
+            @drop.prevent="onTabDrop(index)"
+          >
+            <span>{{ index === 0 ? 'All active' : tab.label }}</span>
+            <span class="status-count">{{ tabCounts[tab.id] || 0 }}</span>
+          </button>
+        </div>
       </div>
     </div>
 
@@ -238,6 +240,7 @@ const emit = defineEmits([
 
 const searchRef = ref(null);
 const scrollRef = ref(null);
+const stripRef = ref(null);
 
 const currentTab = computed(() => props.tabs.find(t => t.id === props.activeTabId) || props.tabs[0]);
 
@@ -448,6 +451,34 @@ function jumpToOldest() {
   scrollToDriver(oldest.id);
 }
 
+// ---------------- status strip ----------------
+const moreLeft = ref(false);
+const moreRight = ref(false);
+let stripObserver = null;
+
+// The strip never wraps; a faded edge says there are more filters that way
+function updateFades() {
+  const el = stripRef.value;
+  if (!el?.clientWidth) return;
+  moreLeft.value = el.scrollLeft > 1;
+  moreRight.value = el.scrollLeft + el.clientWidth < el.scrollWidth - 1;
+}
+
+// Sideways only: the page and the board must not jump
+function revealActiveTab() {
+  const el = stripRef.value;
+  const tab = el?.querySelector('.status-btn.is-on');
+  if (!tab) return;
+  const box = el.getBoundingClientRect();
+  const at = tab.getBoundingClientRect();
+  if (at.left < box.left) el.scrollLeft -= box.left - at.left + 24;
+  else if (at.right > box.right) el.scrollLeft += at.right - box.right + 24;
+  updateFades();
+}
+watch(() => props.activeTabId, revealActiveTab, { flush: 'post' });
+// Counts and order change the strip's width
+watch(() => [props.tabCounts, props.tabs], updateFades, { flush: 'post' });
+
 // ---------------- search ----------------
 function clearSearch() {
   emit('update:searchQuery', '');
@@ -505,6 +536,8 @@ function handleKey(e) {
 
 onMounted(() => {
   clockTimer = setInterval(() => { now.value = Date.now(); }, 30000);
+  stripObserver = new ResizeObserver(revealActiveTab);
+  stripObserver.observe(stripRef.value);
 });
 // The board stays alive (open companies, scroll) while a driver page is open;
 // its shortcuts only listen while it is on screen
@@ -516,6 +549,7 @@ onDeactivated(() => window.removeEventListener('keydown', handleKey));
 onUnmounted(() => {
   window.removeEventListener('keydown', handleKey);
   clearInterval(clockTimer);
+  stripObserver?.disconnect();
 });
 
 // ---------------- driver drag & drop ----------------
@@ -735,9 +769,25 @@ function tabDropStyle(tabId) {
   font-size: 13px; color: var(--color-neutral-700); border-bottom: 1px solid var(--color-hairline);
 }
 
-.filters { display: flex; align-items: center; gap: 8px 14px; flex-wrap: wrap; }
-.status-seg { flex-wrap: wrap; }
+/* Status filters stay on one line: tighter when short of room, then they scroll sideways */
+.filters { container-type: inline-size; min-width: 0; }
+.status-strip { --fade-l: 0px; --fade-r: 0px; overflow-x: auto; scrollbar-width: none; }
+.status-strip::-webkit-scrollbar { display: none; }
+.status-strip.more-left { --fade-l: 32px; }
+.status-strip.more-right { --fade-r: 32px; }
+.status-strip.more-left, .status-strip.more-right {
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 var(--fade-l), #000 calc(100% - var(--fade-r)), transparent);
+  mask-image: linear-gradient(to right, transparent, #000 var(--fade-l), #000 calc(100% - var(--fade-r)), transparent);
+}
 .status-btn { display: inline-flex; align-items: center; gap: 6px; flex: 0 0 auto; }
+.status-btn:focus-visible { outline-offset: -2px; }
+@container (max-width: 880px) {
+  .status-btn { padding-inline: 8px; gap: 4px; }
+  .status-count { min-width: 16px; padding-inline: 3px; }
+}
+@container (max-width: 700px) {
+  .status-btn { padding-inline: 6px; font-size: 12px; }
+}
 .status-btn.is-drag { opacity: 0.4; }
 .status-count {
   font-size: 11px; font-weight: 500; min-width: 20px; padding: 1px 5px; text-align: center;
