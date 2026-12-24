@@ -605,7 +605,9 @@ square hairline-bordered objects. The only warm color is the signal
   Tashkent and Eastern clocks, live indicator, and your name (opens Profile settings)
   with sign-out. The old top bar (StatsBar), Excel bottom bar (BottomTabs) and the
   status color editor (StatusConfigModal) were removed.
-- (16T: for managers and supervisors, drag by # no longer saves until Apply.)
+- (16T: for managers and supervisors, drag by # no longer saves until Apply. 16U:
+  the KPI cards scroll away with the table, the status filters stay on top on one
+  line; companies can be archived.)
 - Board (CheckingBoardTable.vue): title + search ("/" focuses it), Reset to Ready,
   + Company (managers). KPI cards: active drivers with a status mix bar, checked in
   the last hour, overdue 4h+ (click jumps to the oldest), actions this shift with
@@ -1292,10 +1294,32 @@ A. ARCHIVED COMPANIES
 - "Mark all not checked" and "Reset fleet to Ready" leave drivers of archived
   companies untouched. The daily NO SIGN reset (database) still includes them.
 
+B. STATUS FILTERS STAY ON ONE LINE (CheckingBoardTable.vue)
+- The filters never wrap. When space is short the buttons tighten; if they still do
+  not fit, the strip scrolls sideways (no scrollbar, faded edge where there is more)
+  and the selected filter is scrolled into view. Drag to reorder is unchanged.
+  Desktop and tablet only (phones have no Board).
+
+C. THE KPI CARDS SCROLL AWAY, THE FILTERS STAY
+- The Board has one scroller under the title / search row: the four cards, then a
+  stuck block (status filters, Apply bar, bulk bar, column head), then the rows.
+  Scrolling moves the cards out of sight; company rows stick right under the block.
+- The block's height is measured (ResizeObserver) into --stick-h, used for the
+  company rows' sticky top and for scroll-padding-top, so ↑ ↓, "Jump to oldest" and
+  coming back from a driver page never leave a row behind it.
+- At narrow widths the column head and rows scroll sideways together (--board-min);
+  cards, filters and bars stay put.
+- Leaving the Board and coming back keeps the scroll position (it moves only if
+  another driver was selected meanwhile).
+
 --------------------------------------------------------------------------------
 17. CHANGE LOG
 --------------------------------------------------------------------------------
-DECEMBER 2026 - ARCHIVED COMPANIES (16U A):
+DECEMBER 2026 - ARCHIVED COMPANIES; BOARD SCROLLING (16U):
+- Status filters on the Board never wrap (16U B). Scrolling the Board moves the four
+  cards out of sight while the filters, bars, column head and company row stay
+  stuck (16U C). No database change for these two.
+- Archived companies (16U A):
 - Managers and supervisors can archive a company: it and its drivers disappear from
   the app for everyone, nothing is deleted, and Fleet > Companies restores it. New
   column companies.archived_at and trigger cb_guard_company_archive.

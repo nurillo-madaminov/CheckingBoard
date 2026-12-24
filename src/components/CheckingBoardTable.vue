@@ -36,160 +36,176 @@
       </button>
     </div>
 
-    <!-- KPI strip -->
-    <div class="kpis">
-      <div class="cb-panel kpi">
-        <div class="kpi-head"><span class="cb-label">Active drivers</span><span class="kpi-side">{{ kpi.carriers }}</span></div>
-        <span class="cb-num kpi-num">{{ kpi.active }}</span>
-        <div class="mix">
-          <span v-for="m in kpi.mix" :key="m.id" :title="m.title" :style="{ width: `${m.pct}%`, background: m.color }"></span>
-        </div>
-      </div>
-      <div class="cb-panel kpi">
-        <div class="kpi-head"><span class="cb-label">Checked in last hour</span><span class="kpi-side">{{ kpi.withinPct }}%</span></div>
-        <span class="cb-num kpi-num">{{ kpi.within }}<span class="kpi-of"> / {{ kpi.active }}</span></span>
-        <span class="cb-bar kpi-bar"><span :style="{ width: `${kpi.withinPct}%`, background: 'var(--color-accent)' }"></span></span>
-      </div>
-      <button :class="['cb-panel', 'kpi', 'kpi-btn', { 'is-alert': kpi.overdue.length }]" @click="jumpToOldest">
-        <div class="kpi-head"><span class="cb-label">Overdue · 4h+</span><span class="kpi-side">Jump to oldest →</span></div>
-        <span :class="['cb-num', 'kpi-num', { 'is-signal': kpi.overdue.length }]">{{ kpi.overdue.length }}</span>
-        <span class="kpi-foot cb-ellipsis">{{ kpi.oldestLabel }}</span>
-      </button>
-      <div class="cb-panel kpi kpi-acts">
-        <span class="cb-label span-all">Actions · {{ kpi.shiftLabel }} so far</span>
-        <span class="cb-num kpi-num">{{ kpi.shiftActs }}</span>
-        <div class="hours">
-          <span v-for="h in kpi.hours" :key="h.key" :title="h.title" :style="{ height: `${h.pct}%`, background: h.future ? 'var(--color-neutral-300)' : 'var(--color-accent-500)' }"></span>
-        </div>
-      </div>
-    </div>
-
-    <!-- Filters, right above the table they filter -->
-    <div class="filters">
-      <div ref="stripRef" :class="['status-strip', { 'more-left': moreLeft, 'more-right': moreRight }]" @scroll="updateFades">
-        <div class="seg status-seg" role="group" aria-label="Status">
-          <button
-            v-for="(tab, index) in tabs"
-            :key="tab.id"
-            type="button"
-            :class="['seg-btn', 'status-btn', { 'is-on': activeTabId === tab.id, 'is-drag': draggedTabId === tab.id }]"
-            :style="tabDropStyle(tab.id)"
-            :aria-pressed="activeTabId === tab.id ? 'true' : 'false'"
-            :draggable="index > 0"
-            :title="index > 0 ? `${tab.subtitle} · drag to reorder` : tab.subtitle"
-            @click="$emit('select-tab', tab.id)"
-            @dragstart="onTabDragStart(tab, index, $event)"
-            @dragend="onTabDragEnd"
-            @dragover.prevent="onTabDragOver(tab, index, $event)"
-            @drop.prevent="onTabDrop(index)"
-          >
-            <span>{{ index === 0 ? 'All active' : tab.label }}</span>
-            <span class="status-count">{{ tabCounts[tab.id] || 0 }}</span>
-          </button>
-        </div>
-      </div>
-    </div>
-
-    <!-- Board -->
-    <div class="cb-panel board">
-      <!-- Managers and supervisors: an arrangement waits here until Apply; teammates see nothing before -->
-      <div v-if="boardChanges" class="applybar">
-        <span class="apply-text" role="status">{{ boardSummary }}</span>
-        <span class="cb-spacer"></span>
-        <button type="button" class="btn btn-secondary" :disabled="applying" @click="$emit('discard-board')">Discard</button>
-        <button type="button" class="btn btn-primary" :disabled="applying" @click="$emit('apply-board')">{{ applying ? 'Applying…' : 'Apply' }}</button>
-      </div>
-
-      <!-- Drivers are ticked: move them to a company together -->
-      <div v-if="canManageFleet && ticked.size" class="bulk cb-chrome" role="region" aria-label="Bulk actions">
-        <span class="bulk-count">{{ ticked.size }} selected</span>
-        <span class="cb-spacer"></span>
-        <select class="input compact bulk-select" value="" aria-label="Move the selected drivers to a company" :disabled="applying" @change="bulkMove($event.target.value); $event.target.value = ''">
-          <option value="">Move to company…</option>
-          <option v-for="c in companies" :key="c.id" :value="c.id">{{ c.name }}</option>
-        </select>
-        <button type="button" class="cb-link bulk-clear" @click="clearTicks">Clear</button>
-      </div>
-
-      <div ref="scrollRef" class="cb-scroll board-scroll" @dragover.prevent @drop.prevent="onContainerDrop">
-        <div class="col-head">
-          <div v-if="canManageFleet" class="sel-head" aria-hidden="true"></div>
-          <div class="center">
-            <!-- Opens or closes every company -->
-            <button
-              type="button"
-              class="toggle-all"
-              :title="allCollapsed ? 'Expand every company' : 'Collapse every company'"
-              :aria-label="allCollapsed ? 'Expand every company' : 'Collapse every company'"
-              @click="toggleAllCompanies"
-            >
-              <svg v-if="allCollapsed" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m7 15 5 5 5-5" /><path d="m7 9 5-5 5 5" /></svg>
-              <svg v-else width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m7 20 5-5 5 5" /><path d="m7 4 5 5 5-5" /></svg>
-            </button>
-          </div>
-          <div class="driver-head">Driver</div>
-          <div>Sign</div>
-          <div>Status</div>
-          <div>Last check</div>
-          <div class="notes-head">Notes</div>
-          <div class="check-head">Check</div>
-        </div>
-
-        <div v-if="companies.length === 0" class="empty">
-          {{ canManageFleet ? 'No companies yet. Add them on the Fleet page.' : 'No companies yet. A manager adds companies.' }}
-        </div>
-
-        <div v-for="(group, gIdx) in groups" :key="group.company.id">
-          <CompanyHeaderRow
-            :company="group.company"
-            :companyIndex="gIdx + 1"
-            :drivers="group.drivers"
-            :isCollapsed="!group.expanded"
-            :showActions="currentTab.id === 'CHECKING_BOARD'"
-            :canManageFleet="canManageFleet"
-            :isDragging="draggedCompanyId === group.company.id"
-            :dropPosition="dropTargetCompany?.companyId === group.company.id ? dropTargetCompany.position : ''"
-            :selectable="canManageFleet"
-            :selectState="selectStateOf(group)"
-            @toggle-select="toggleGroupTicks(group)"
-            @toggle-collapse="toggleCompanyCollapse(group.company.id)"
-            @edit-company="$emit('edit-company', group.company)"
-            @delete-company="$emit('delete-company', group.company.id)"
-            @archive-company="$emit('archive-company', group.company.id)"
-            @company-drag-start="handleCompanyDragStart"
-            @company-drag-end="handleCompanyDragEnd"
-            @company-drag-over="handleCompanyDragOver"
-            @company-drop="handleCompanyDrop"
-          />
-          <template v-if="group.expanded">
-            <DriverRow
-              v-for="row in group.rows"
-              :key="row.driver.id"
-              :driver="row.driver"
-              :orderIndex="row.n"
-              :isActive="selectedDriverId === row.driver.id"
-              :isDragging="draggedDriverIds.includes(row.driver.id)"
-              :selectable="canManageFleet"
-              :ticked="ticked.has(row.driver.id)"
-              @tick="onTick"
-              :dropPosition="dropTarget?.driverId === row.driver.id ? dropTarget.position : ''"
-              :canDelete="canManageFleet && currentTab.id === 'CHECKING_BOARD'"
-              @select-row="$emit('select-driver', $event)"
-              @update="$emit('update-driver', $event)"
-              @delete="$emit('delete-driver', $event)"
-              @edit="$emit('edit-driver', $event)"
-              @drag-start="handleDragStart"
-              @drag-end="handleDragEnd"
-              @row-dragover="handleRowDragOver"
-              @row-drop="handleRowDrop"
-            />
-            <div v-if="group.rows.length === 0" class="group-empty">
-              No drivers yet in {{ group.company.name }}.
+    <!-- One scroller: the cards scroll away, the block below them (status filters, bars,
+         column head) stays at the top and the company rows stick under it -->
+    <div class="board">
+      <div
+        ref="scrollRef"
+        class="cb-scroll board-scroll"
+        :style="{ '--stick-h': `${stickHeight}px`, '--view-w': `${viewWidth}px` }"
+        @scroll="rememberScroll"
+        @dragover.prevent
+        @drop.prevent="onContainerDrop"
+      >
+        <div class="board-inner">
+          <!-- KPI strip -->
+          <div class="kpis pinned-x">
+            <div class="cb-panel kpi">
+              <div class="kpi-head"><span class="cb-label">Active drivers</span><span class="kpi-side">{{ kpi.carriers }}</span></div>
+              <span class="cb-num kpi-num">{{ kpi.active }}</span>
+              <div class="mix">
+                <span v-for="m in kpi.mix" :key="m.id" :title="m.title" :style="{ width: `${m.pct}%`, background: m.color }"></span>
+              </div>
             </div>
-          </template>
-        </div>
+            <div class="cb-panel kpi">
+              <div class="kpi-head"><span class="cb-label">Checked in last hour</span><span class="kpi-side">{{ kpi.withinPct }}%</span></div>
+              <span class="cb-num kpi-num">{{ kpi.within }}<span class="kpi-of"> / {{ kpi.active }}</span></span>
+              <span class="cb-bar kpi-bar"><span :style="{ width: `${kpi.withinPct}%`, background: 'var(--color-accent)' }"></span></span>
+            </div>
+            <button :class="['cb-panel', 'kpi', 'kpi-btn', { 'is-alert': kpi.overdue.length }]" @click="jumpToOldest">
+              <div class="kpi-head"><span class="cb-label">Overdue · 4h+</span><span class="kpi-side">Jump to oldest →</span></div>
+              <span :class="['cb-num', 'kpi-num', { 'is-signal': kpi.overdue.length }]">{{ kpi.overdue.length }}</span>
+              <span class="kpi-foot cb-ellipsis">{{ kpi.oldestLabel }}</span>
+            </button>
+            <div class="cb-panel kpi kpi-acts">
+              <span class="cb-label span-all">Actions · {{ kpi.shiftLabel }} so far</span>
+              <span class="cb-num kpi-num">{{ kpi.shiftActs }}</span>
+              <div class="hours">
+                <span v-for="h in kpi.hours" :key="h.key" :title="h.title" :style="{ height: `${h.pct}%`, background: h.future ? 'var(--color-neutral-300)' : 'var(--color-accent-500)' }"></span>
+              </div>
+            </div>
+          </div>
 
-        <div v-if="noResults" class="empty">No drivers match “{{ searchQuery }}”.</div>
+          <div ref="stickRef" class="stick">
+            <!-- Filters, right above the table they filter -->
+            <div class="filters pinned-x">
+              <div ref="stripRef" :class="['status-strip', { 'more-left': moreLeft, 'more-right': moreRight }]" @scroll="updateFades">
+                <div class="seg status-seg" role="group" aria-label="Status">
+                  <button
+                    v-for="(tab, index) in tabs"
+                    :key="tab.id"
+                    type="button"
+                    :class="['seg-btn', 'status-btn', { 'is-on': activeTabId === tab.id, 'is-drag': draggedTabId === tab.id }]"
+                    :style="tabDropStyle(tab.id)"
+                    :aria-pressed="activeTabId === tab.id ? 'true' : 'false'"
+                    :draggable="index > 0"
+                    :title="index > 0 ? `${tab.subtitle} · drag to reorder` : tab.subtitle"
+                    @click="$emit('select-tab', tab.id)"
+                    @dragstart="onTabDragStart(tab, index, $event)"
+                    @dragend="onTabDragEnd"
+                    @dragover.prevent="onTabDragOver(tab, index, $event)"
+                    @drop.prevent="onTabDrop(index)"
+                  >
+                    <span>{{ index === 0 ? 'All active' : tab.label }}</span>
+                    <span class="status-count">{{ tabCounts[tab.id] || 0 }}</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <div class="table-top">
+              <!-- Managers and supervisors: an arrangement waits here until Apply; teammates see nothing before -->
+              <div v-if="boardChanges" class="applybar pinned-x">
+                <span class="apply-text" role="status">{{ boardSummary }}</span>
+                <span class="cb-spacer"></span>
+                <button type="button" class="btn btn-secondary" :disabled="applying" @click="$emit('discard-board')">Discard</button>
+                <button type="button" class="btn btn-primary" :disabled="applying" @click="$emit('apply-board')">{{ applying ? 'Applying…' : 'Apply' }}</button>
+              </div>
+
+              <!-- Drivers are ticked: move them to a company together -->
+              <div v-if="canManageFleet && ticked.size" class="bulk cb-chrome pinned-x" role="region" aria-label="Bulk actions">
+                <span class="bulk-count">{{ ticked.size }} selected</span>
+                <span class="cb-spacer"></span>
+                <select class="input compact bulk-select" value="" aria-label="Move the selected drivers to a company" :disabled="applying" @change="bulkMove($event.target.value); $event.target.value = ''">
+                  <option value="">Move to company…</option>
+                  <option v-for="c in companies" :key="c.id" :value="c.id">{{ c.name }}</option>
+                </select>
+                <button type="button" class="cb-link bulk-clear" @click="clearTicks">Clear</button>
+              </div>
+
+              <div class="col-head">
+                <div v-if="canManageFleet" class="sel-head" aria-hidden="true"></div>
+                <div class="center">
+                  <!-- Opens or closes every company -->
+                  <button
+                    type="button"
+                    class="toggle-all"
+                    :title="allCollapsed ? 'Expand every company' : 'Collapse every company'"
+                    :aria-label="allCollapsed ? 'Expand every company' : 'Collapse every company'"
+                    @click="toggleAllCompanies"
+                  >
+                    <svg v-if="allCollapsed" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m7 15 5 5 5-5" /><path d="m7 9 5-5 5 5" /></svg>
+                    <svg v-else width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m7 20 5-5 5 5" /><path d="m7 4 5 5 5-5" /></svg>
+                  </button>
+                </div>
+                <div class="driver-head">Driver</div>
+                <div>Sign</div>
+                <div>Status</div>
+                <div>Last check</div>
+                <div class="notes-head">Notes</div>
+                <div class="check-head">Check</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="table-body">
+            <div v-if="companies.length === 0" class="empty">
+              {{ canManageFleet ? 'No companies yet. Add them on the Fleet page.' : 'No companies yet. A manager adds companies.' }}
+            </div>
+
+            <div v-for="(group, gIdx) in groups" :key="group.company.id">
+              <CompanyHeaderRow
+                :company="group.company"
+                :companyIndex="gIdx + 1"
+                :drivers="group.drivers"
+                :isCollapsed="!group.expanded"
+                :showActions="currentTab.id === 'CHECKING_BOARD'"
+                :canManageFleet="canManageFleet"
+                :isDragging="draggedCompanyId === group.company.id"
+                :dropPosition="dropTargetCompany?.companyId === group.company.id ? dropTargetCompany.position : ''"
+                :selectable="canManageFleet"
+                :selectState="selectStateOf(group)"
+                @toggle-select="toggleGroupTicks(group)"
+                @toggle-collapse="toggleCompanyCollapse(group.company.id)"
+                @edit-company="$emit('edit-company', group.company)"
+                @delete-company="$emit('delete-company', group.company.id)"
+                @archive-company="$emit('archive-company', group.company.id)"
+                @company-drag-start="handleCompanyDragStart"
+                @company-drag-end="handleCompanyDragEnd"
+                @company-drag-over="handleCompanyDragOver"
+                @company-drop="handleCompanyDrop"
+              />
+              <template v-if="group.expanded">
+                <DriverRow
+                  v-for="row in group.rows"
+                  :key="row.driver.id"
+                  :driver="row.driver"
+                  :orderIndex="row.n"
+                  :isActive="selectedDriverId === row.driver.id"
+                  :isDragging="draggedDriverIds.includes(row.driver.id)"
+                  :selectable="canManageFleet"
+                  :ticked="ticked.has(row.driver.id)"
+                  @tick="onTick"
+                  :dropPosition="dropTarget?.driverId === row.driver.id ? dropTarget.position : ''"
+                  :canDelete="canManageFleet && currentTab.id === 'CHECKING_BOARD'"
+                  @select-row="$emit('select-driver', $event)"
+                  @update="$emit('update-driver', $event)"
+                  @delete="$emit('delete-driver', $event)"
+                  @edit="$emit('edit-driver', $event)"
+                  @drag-start="handleDragStart"
+                  @drag-end="handleDragEnd"
+                  @row-dragover="handleRowDragOver"
+                  @row-drop="handleRowDrop"
+                />
+                <div v-if="group.rows.length === 0" class="group-empty">
+                  No drivers yet in {{ group.company.name }}.
+                </div>
+              </template>
+            </div>
+
+            <div v-if="noResults" class="empty">No drivers match “{{ searchQuery }}”.</div>
+          </div>
+        </div>
       </div>
 
       <div class="board-foot">
@@ -240,6 +256,7 @@ const emit = defineEmits([
 
 const searchRef = ref(null);
 const scrollRef = ref(null);
+const stickRef = ref(null);
 const stripRef = ref(null);
 
 const currentTab = computed(() => props.tabs.find(t => t.id === props.activeTabId) || props.tabs[0]);
@@ -451,10 +468,30 @@ function jumpToOldest() {
   scrollToDriver(oldest.id);
 }
 
-// ---------------- status strip ----------------
+// ---------------- scrolling & status strip ----------------
+// The stuck block changes height when the Apply or bulk bar appears: measured, so the company
+// rows stick right under it and scrollIntoView keeps rows clear of it (scroll-padding)
+const stickHeight = ref(0);
+const viewWidth = ref(0);
 const moreLeft = ref(false);
 const moreRight = ref(false);
-let stripObserver = null;
+let resizeObserver = null;
+let savedScroll = { top: 0, left: 0 };
+let selectedWhenLeft = '';
+
+function measure() {
+  // Sizes read 0 while the board is kept alive off screen: keep the last ones
+  if (!scrollRef.value?.clientWidth) return;
+  stickHeight.value = stickRef.value.offsetHeight;
+  viewWidth.value = scrollRef.value.clientWidth;
+  updateFades();
+}
+
+// KeepAlive takes the board out of the page, which resets scroll positions
+function rememberScroll() {
+  const el = scrollRef.value;
+  if (el?.clientHeight) savedScroll = { top: el.scrollTop, left: el.scrollLeft };
+}
 
 // The strip never wraps; a faded edge says there are more filters that way
 function updateFades() {
@@ -475,7 +512,7 @@ function revealActiveTab() {
   else if (at.right > box.right) el.scrollLeft += at.right - box.right + 24;
   updateFades();
 }
-watch(() => props.activeTabId, revealActiveTab, { flush: 'post' });
+watch(() => [props.activeTabId, viewWidth.value], revealActiveTab, { flush: 'post' });
 // Counts and order change the strip's width
 watch(() => [props.tabCounts, props.tabs], updateFades, { flush: 'post' });
 
@@ -536,20 +573,29 @@ function handleKey(e) {
 
 onMounted(() => {
   clockTimer = setInterval(() => { now.value = Date.now(); }, 30000);
-  stripObserver = new ResizeObserver(revealActiveTab);
-  stripObserver.observe(stripRef.value);
+  resizeObserver = new ResizeObserver(measure);
+  resizeObserver.observe(scrollRef.value);
+  resizeObserver.observe(stickRef.value);
+  measure();
 });
 // The board stays alive (open companies, scroll) while a driver page is open;
 // its shortcuts only listen while it is on screen
-onActivated(() => {
+onActivated(async () => {
   window.addEventListener('keydown', handleKey);
-  if (props.selectedDriverId) scrollToDriver(props.selectedDriverId);
+  await nextTick();
+  measure();
+  scrollRef.value?.scrollTo(savedScroll.left, savedScroll.top);
+  // Another driver was selected meanwhile (e.g. previous / next on a driver page): show it
+  if (props.selectedDriverId && props.selectedDriverId !== selectedWhenLeft) scrollToDriver(props.selectedDriverId);
 });
-onDeactivated(() => window.removeEventListener('keydown', handleKey));
+onDeactivated(() => {
+  selectedWhenLeft = props.selectedDriverId;
+  window.removeEventListener('keydown', handleKey);
+});
 onUnmounted(() => {
   window.removeEventListener('keydown', handleKey);
   clearInterval(clockTimer);
-  stripObserver?.disconnect();
+  resizeObserver?.disconnect();
 });
 
 // ---------------- driver drag & drop ----------------
@@ -695,10 +741,14 @@ function tabDropStyle(tabId) {
 .board-page {
   --board-rest: 52px minmax(240px, 1.3fr) 128px 168px 108px minmax(160px, 1.6fr) 100px;
   --board-cols: var(--board-rest);
-  height: 100%; display: flex; flex-direction: column; gap: 14px; padding: 18px 20px 20px; min-height: 0;
+  --board-gap: 14px;
+  /* Narrowest the columns get before the board scrolls sideways */
+  --board-min: 956px;
+  height: 100%; display: flex; flex-direction: column; gap: var(--board-gap); padding: 18px 20px 20px; min-height: 0;
 }
 /* Managers get a tick column in front of the others; the head, company rows and driver rows share it */
 .board-page.has-select { --board-cols: 32px var(--board-rest); }
+.board-page.has-select .board-inner { min-width: calc(var(--board-min) + 34px); }
 .top { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .title-block { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
 .search { position: relative; width: 300px; min-width: 160px; flex-shrink: 1; }
@@ -712,7 +762,7 @@ function tabDropStyle(tabId) {
 .search-clear:hover { background: var(--color-neutral-200); color: var(--color-text); }
 .search-key { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); font-family: var(--font-body); font-size: 11px; }
 
-.kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+.kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin-bottom: var(--board-gap); }
 .kpi { padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
 .kpi-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; min-width: 0; width: 100%; }
 .kpi-head .cb-label { white-space: nowrap; flex-shrink: 0; }
@@ -733,9 +783,23 @@ function tabDropStyle(tabId) {
 .hours > span { flex: 1; display: block; }
 
 .board { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-.board-scroll { flex: 1; min-height: 0; overflow: auto; position: relative; }
+/* scroll-padding: ↑ ↓, "Jump to oldest" and coming back never leave a row behind the stuck
+   block or its company row (46px) */
+.board-scroll { flex: 1; min-height: 0; overflow: auto; position: relative; scroll-padding-top: calc(var(--stick-h) + 46px); }
+.board-inner { display: flex; flex-direction: column; min-height: 100%; min-width: calc(var(--board-min) + 2px); }
+/* Cards, filters and bars do not move sideways with the table */
+.pinned-x { position: sticky; left: 0; width: var(--view-w); flex-shrink: 0; }
+/* Opaque, so rows never show through */
+.stick { position: sticky; top: 0; z-index: 5; flex-shrink: 0; background: var(--color-surface); }
+.table-top {
+  background: var(--color-neutral-100); border: solid var(--color-divider); border-width: 1px 1px 0;
+}
+.table-top > .pinned-x { left: 1px; width: calc(var(--view-w) - 2px); }
+.table-body {
+  flex: 1 0 auto; background: var(--color-neutral-100); border: solid var(--color-divider); border-width: 0 1px 1px;
+}
 .col-head {
-  display: grid; grid-template-columns: var(--board-cols); position: sticky; top: 0; z-index: 5;
+  display: grid; grid-template-columns: var(--board-cols);
   background: var(--color-neutral-100); border-bottom: 1px solid var(--color-divider);
   font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--color-neutral-700);
 }
@@ -770,7 +834,7 @@ function tabDropStyle(tabId) {
 }
 
 /* Status filters stay on one line: tighter when short of room, then they scroll sideways */
-.filters { container-type: inline-size; min-width: 0; }
+.filters { container-type: inline-size; min-width: 0; padding-bottom: var(--board-gap); }
 .status-strip { --fade-l: 0px; --fade-r: 0px; overflow-x: auto; scrollbar-width: none; }
 .status-strip::-webkit-scrollbar { display: none; }
 .status-strip.more-left { --fade-l: 32px; }
@@ -797,8 +861,9 @@ function tabDropStyle(tabId) {
 .check-head { text-align: left; }
 
 .board-foot {
+  border: 1px solid var(--color-divider); margin-top: -1px; position: relative; z-index: 6;
   display: flex; align-items: center; gap: 6px 16px; flex-wrap: wrap; flex-shrink: 0; padding: 8px 14px;
-  border-top: 1px solid var(--color-divider); background: var(--color-neutral-200);
+  background: var(--color-neutral-200);
   font-size: 12px; color: var(--color-neutral-700);
 }
 .board-foot .cb-key { font-family: var(--font-body); font-size: 11px; }
@@ -806,6 +871,7 @@ function tabDropStyle(tabId) {
 @media (max-width: 1240px) {
   .board-page {
     --board-rest: 44px minmax(170px, 1.4fr) 108px 140px 80px minmax(90px, 1fr) 92px;
+    --board-min: 724px;
   }
   .board-foot { display: none; }
 }
@@ -816,7 +882,9 @@ function tabDropStyle(tabId) {
 @media (max-width: 900px) {
   .board-page {
     --board-rest: 36px minmax(150px, 1.4fr) 96px 124px 72px minmax(110px, 1fr) 88px;
-    gap: 10px; padding: 12px;
+    --board-min: 676px;
+    --board-gap: 10px;
+    padding: 12px;
   }
   .title-block { flex: 1 1 100%; }
   .search { flex: 1 1 200px; width: auto; }

@@ -122,7 +122,7 @@ function onDragStart(e) {
 .group {
   display: grid; grid-template-columns: var(--board-cols); align-items: center; min-height: 42px;
   background: var(--color-neutral-200); border-bottom: 1px solid var(--color-divider);
-  cursor: pointer; position: sticky; top: 35px; z-index: 4; user-select: none;
+  cursor: pointer; position: sticky; top: var(--stick-h, 35px); z-index: 4; user-select: none;
 }
 .group.is-dragging { opacity: 0.35; }
 .sel { height: 100%; display: grid; place-items: center; }
