@@ -107,7 +107,8 @@
     </template>
 
     <!-- ================= COMPANIES ================= -->
-    <div v-else class="cb-panel table">
+    <template v-else>
+    <div class="cb-panel table">
       <div class="table-scroll">
         <div class="crow head">
           <div>Company</div><div class="num">Active</div><div class="num">Inactive</div><div class="num">No sign</div><div class="num">Overdue</div><div></div>
@@ -123,6 +124,9 @@
           <div :class="['num', { 'is-signal': c.overdue }]">{{ c.overdue || '—' }}</div>
           <div class="c-actions">
             <button type="button" class="btn btn-ghost" @click="$emit('add-driver', c.company.id)">+ Driver</button>
+            <button v-if="canManageFleet" type="button" class="btn btn-ghost btn-icon" title="Archive company" :aria-label="`Archive ${c.company.name}`" @click="$emit('archive-company', c.company.id)">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="20" height="5" x="2" y="3" rx="1" /><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8" /><path d="M10 12h4" /></svg>
+            </button>
             <MoreMenu compact vertical :items="companyMenu" :label="`Actions for ${c.company.name}`" @select="onCompanyMenu(c.company, $event)" />
           </div>
         </div>
@@ -133,6 +137,25 @@
       </div>
       <div class="cb-sub table-foot">Drag companies on the Board to change their order.</div>
     </div>
+
+    <!-- Archived companies: only managers and supervisors, only when there are any -->
+    <section v-if="canManageFleet && archivedCompanies.length" class="archived" aria-labelledby="archived-title">
+      <h3 id="archived-title" class="cb-label">Archived · {{ archivedCompanies.length }}</h3>
+      <div class="cb-panel table">
+        <div class="table-scroll">
+          <div v-for="c in archivedCompanies" :key="c.id" class="arow">
+            <span class="cb-ellipsis arow-name">{{ c.name }}</span>
+            <span class="cb-muted">{{ c.driverCount }} {{ c.driverCount === 1 ? 'driver' : 'drivers' }}</span>
+            <span class="cb-muted">Archived {{ formatShortDate(c.archivedAt) }}</span>
+            <span class="c-actions">
+              <button type="button" class="btn btn-secondary" @click="$emit('restore-company', c.id)">Restore</button>
+              <button type="button" class="btn btn-ghost btn-danger" @click="$emit('delete-company', c.id)">Delete…</button>
+            </span>
+          </div>
+        </div>
+      </div>
+    </section>
+    </template>
   </div>
 </template>
 
@@ -147,12 +170,14 @@ const props = defineProps({
   companies: { type: Array, required: true },
   drivers: { type: Array, required: true },
   canManageFleet: { type: Boolean, default: false },
+  // [{ id, name, archivedAt, driverCount }], empty for staff
+  archivedCompanies: { type: Array, default: () => [] },
   // Opened from a driver page's company link: start filtered to it
   initialCompanyId: { type: String, default: '' }
 });
 
 const emit = defineEmits([
-  'open-driver', 'add-driver', 'add-company', 'edit-company', 'delete-company',
+  'open-driver', 'add-driver', 'add-company', 'edit-company', 'delete-company', 'archive-company', 'restore-company',
   'edit-driver', 'delete-driver', 'update-driver', 'bulk-update', 'bulk-delete', 'reset-data'
 ]);
 
@@ -287,6 +312,17 @@ function onRowMenu(driver, id) {
   else if (id === 'delete') emit('delete-driver', driver.id);
 }
 
+// The filtered company was archived or deleted: show all again
+watch(() => props.companies, (list) => {
+  if (companyFilter.value && !list.some(c => c.id === companyFilter.value)) companyFilter.value = '';
+});
+
+// Archive dates show as the Tashkent day
+const shortDate = new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Tashkent', month: 'short', day: 'numeric', year: 'numeric' });
+function formatShortDate(iso) {
+  return iso ? shortDate.format(new Date(iso)) : '';
+}
+
 // ---------------- companies ----------------
 const companyRows = computed(() => props.companies.map(company => {
   const list = props.drivers.filter(d => d.companyId === company.id);
@@ -381,7 +417,7 @@ function onCompanyMenu(company, id) {
 
 .crow {
   display: grid; align-items: center; min-height: 48px; min-width: 760px; font-size: 14px;
-  grid-template-columns: minmax(240px, 2fr) 90px 90px 90px 90px 170px;
+  grid-template-columns: minmax(240px, 2fr) 90px 90px 90px 90px 190px;
   border-bottom: 1px solid var(--color-hairline);
 }
 .crow > * { padding: 0 12px; min-width: 0; }
@@ -392,4 +428,12 @@ function onCompanyMenu(company, id) {
 .is-signal { color: var(--color-signal); font-weight: 600; }
 .c-actions { display: flex; align-items: center; justify-content: flex-end; gap: 4px; }
 .table-foot { padding: 10px 14px; font-size: 12px; }
+.archived { display: flex; flex-direction: column; gap: 8px; }
+.archived h3 { margin: 0; }
+.arow {
+  display: grid; align-items: center; gap: 12px; min-height: 48px; min-width: 600px; padding: 0 12px; font-size: 14px;
+  grid-template-columns: minmax(200px, 1fr) 90px 160px 180px; border-bottom: 1px solid var(--color-hairline);
+}
+.arow:last-child { border-bottom: 0; }
+.arow-name { font-weight: 500; }
 </style>

@@ -96,8 +96,8 @@ VITE_SUPABASE_ANON_KEY=your-anon-public-key</pre>
         <CheckingBoardTable
           v-if="activeView === 'board'"
           v-model:searchQuery="searchQuery"
-          :companies="boardCompanies"
-          :drivers="boardDrivers"
+          :companies="shownBoardCompanies"
+          :drivers="shownBoardDrivers"
           :boardChanges="boardHasChanges ? boardDiff.summary : null"
           :applying="applyingBoard"
           :tabs="tabs"
@@ -119,13 +119,15 @@ VITE_SUPABASE_ANON_KEY=your-anon-public-key</pre>
           @update-driver="updateDriver"
           @edit-company="openEditCompanyModal"
           @delete-company="deleteCompany"
+          @archive-company="archiveCompany"
           @mark-all-unchecked="handleMarkAllUnchecked"
         />
 
         <FleetView
           v-else-if="activeView === 'fleet'"
-          :companies="companies"
-          :drivers="drivers"
+          :companies="activeCompanies"
+          :drivers="activeDrivers"
+          :archivedCompanies="archivedCompanies"
           :canManageFleet="isManager"
           :initialCompanyId="fleetCompanyId"
           @open-driver="openDriver($event, 'fleet')"
@@ -133,6 +135,8 @@ VITE_SUPABASE_ANON_KEY=your-anon-public-key</pre>
           @add-company="openAddCompanyModal"
           @edit-company="openEditCompanyModal"
           @delete-company="deleteCompany"
+          @archive-company="archiveCompany"
+          @restore-company="restoreCompany"
           @edit-driver="openEditDriverModal"
           @delete-driver="deleteDriver"
           @update-driver="updateDriver"
@@ -146,8 +150,8 @@ VITE_SUPABASE_ANON_KEY=your-anon-public-key</pre>
       <DriverDetailView
         v-if="activeView === 'driver'"
         :driver="openedDriver"
-        :companies="companies"
-        :drivers="drivers"
+        :companies="activeCompanies"
+        :drivers="activeDrivers"
         :canManageFleet="isManager"
         :from="driverFrom"
         :refreshKey="activityVersion"
@@ -192,8 +196,8 @@ VITE_SUPABASE_ANON_KEY=your-anon-public-key</pre>
       <!-- 5. EVENTS: inspections and accidents, pinnable -->
       <EventsView
         v-else-if="activeView === 'events'"
-        :companies="companies"
-        :drivers="drivers"
+        :companies="activeCompanies"
+        :drivers="activeDrivers"
         :isManager="isManager"
         @saved="showToast($event)"
         @error="showErrorToast($event.title, $event.message)"
@@ -223,7 +227,7 @@ VITE_SUPABASE_ANON_KEY=your-anon-public-key</pre>
     <!-- Add / edit driver -->
     <AddDriverModal
       v-if="showDriverModal"
-      :companies="companies"
+      :companies="activeCompanies"
       :defaultCompanyId="targetCompanyId"
       :editingDriver="editingDriver"
       @close="closeDriverModal"
@@ -308,7 +312,8 @@ import { isBrainConfigured, brainAccess, loadBrainAccess, resetBrainAccess, getE
 import { driverLabel as driverLabelOf, initials } from './utils/format';
 import {
   overlayCompanies, overlayDrivers, moveDrivers, moveCompany, diffBoard,
-  draftWithDrivers, draftWithCompanies, dropMoves, mergeCompanyRows, mergeDriverRows
+  draftWithDrivers, draftWithCompanies, dropMoves, mergeCompanyRows, mergeDriverRows,
+  visibleCompanies, visibleDrivers, archivedCompanyIds
 } from './utils/boardDraft';
 
 // ---------------------------------------------------------------------------
@@ -330,6 +335,16 @@ const boardCompanies = computed(() => overlayCompanies(companies.value, boardDra
 const boardDrivers = computed(() => overlayDrivers(drivers.value, companies.value, boardDraft.value));
 const boardDiff = computed(() => diffBoard(companies.value, drivers.value, boardCompanies.value, boardDrivers.value));
 const boardHasChanges = computed(() => !!boardDraft.value && boardDiff.value.hasChanges);
+// Archived companies and their drivers are hidden everywhere (managers see them on Fleet >
+// Companies). `companies` / `drivers` stay the full lists: all ordering works on those.
+const activeCompanies = computed(() => visibleCompanies(companies.value));
+const activeDrivers = computed(() => visibleDrivers(drivers.value, companies.value));
+const shownBoardCompanies = computed(() => visibleCompanies(boardCompanies.value));
+const shownBoardDrivers = computed(() => visibleDrivers(boardDrivers.value, companies.value));
+const archivedCompanies = computed(() => (isManager.value
+  ? companies.value.filter(c => c.archivedAt).map(c => ({ ...c, driverCount: drivers.value.filter(d => d.companyId === c.id).length }))
+  : []));
+const isArchivedCompany = (id) => companies.value.some(c => c.id === id && c.archivedAt);
 // A draft that equals the server again (dragged back, or a teammate applied the same) is dropped
 watch(() => !!boardDraft.value && !boardDiff.value.hasChanges, (empty) => {
   if (empty && !applyingBoard.value) boardDraft.value = null;
@@ -345,7 +360,8 @@ const activeView = ref('board');
 // The driver page: which driver, and the page it was opened from ('board' | 'fleet')
 const openedDriverId = ref('');
 const driverFrom = ref('board');
-const openedDriver = computed(() => drivers.value.find(d => d.id === openedDriverId.value) || null);
+// A driver whose company was archived reads like a deleted one ("no longer on the board")
+const openedDriver = computed(() => activeDrivers.value.find(d => d.id === openedDriverId.value) || null);
 // The sidebar shows the section a driver page belongs to
 const navSection = computed(() => (activeView.value === 'driver' ? driverFrom.value : activeView.value));
 const fleetCompanyId = ref('');
@@ -846,7 +862,7 @@ const tabs = ref(loadSavedTabs());
 
 // Real-time Counts for all tabs (Excludes INACTIVE drivers from main tab and all count)
 const tabCounts = computed(() => {
-  const allDrivers = drivers.value;
+  const allDrivers = activeDrivers.value;
   const activeFleet = allDrivers.filter(d => d.status !== 'INACTIVE');
   return {
     CHECKING_BOARD: activeFleet.length,
@@ -935,15 +951,18 @@ async function saveCompany(companyData) {
   }
 }
 
+function hasPendingMoves(companyId) {
+  if (!boardDiff.value.moves.some(m => m.from === companyId || m.to === companyId)) return false;
+  showErrorToast('Apply or discard board changes first', 'Some drivers are waiting to move into or out of this company.');
+  return true;
+}
+
 // Manager only. Deleting a company never touches past action records
 // (their links are set to NULL; the name snapshots stay).
 function deleteCompany(companyId) {
   if (!isManager.value) return;
   // Deleting a company deletes its drivers: a pending move into or out of it would be lost or misplaced
-  if (boardDiff.value.moves.some(m => m.from === companyId || m.to === companyId)) {
-    showErrorToast('Apply or discard board changes first', 'Some drivers are waiting to move into or out of this company.');
-    return;
-  }
+  if (hasPendingMoves(companyId)) return;
   const comp = companies.value.find(c => c.id === companyId);
   const name = comp ? comp.name : 'this company';
   const driverCount = drivers.value.filter(d => d.companyId === companyId).length;
@@ -960,6 +979,36 @@ function deleteCompany(companyId) {
       }
     }
   });
+}
+
+// Archive (managers and supervisors): the company and its drivers leave the app for
+// everyone; nothing is deleted and Fleet > Companies can restore it.
+function archiveCompany(companyId) {
+  if (!isManager.value) return;
+  if (hasPendingMoves(companyId)) return;
+  const comp = companies.value.find(c => c.id === companyId);
+  if (!comp) return;
+  const n = drivers.value.filter(d => d.companyId === companyId).length;
+  askConfirm({
+    title: `Archive ${comp.name}?`,
+    body: `${n === 0 ? 'It leaves' : `Its ${n} driver${n === 1 ? ' leaves' : 's leave'}`} the board and Fleet for everyone. Nothing is deleted, and you can restore it from Fleet > Companies.`,
+    ok: 'Archive company',
+    onConfirm: () => setArchived(comp, true)
+  });
+}
+
+function restoreCompany(companyId) {
+  if (!isManager.value) return;
+  const comp = companies.value.find(c => c.id === companyId);
+  if (comp) return setArchived(comp, false);
+}
+
+async function setArchived(comp, archived) {
+  const archivedAt = archived ? new Date().toISOString() : null;
+  companies.value = companies.value.map(c => (c.id === comp.id ? { ...c, archivedAt } : c));
+  if (await persist(db.setCompanyArchived(comp.id, archived), archived ? 'Company not archived' : 'Company not restored')) {
+    showToast({ title: archived ? 'Company archived' : 'Company restored', message: comp.name });
+  }
 }
 
 // Company Reordering. Staff: saved at once (only the companies whose position changed).
@@ -984,7 +1033,7 @@ async function handleReorderCompany({ draggedId, targetId, position }) {
 // ---------------------------------------------------------------------------
 // Board / Fleet primary action: the company can be picked in the dialog
 function openAddDriver(companyId = '') {
-  if (!companies.value.length) {
+  if (!activeCompanies.value.length) {
     showErrorToast('Add a company first', isManager.value ? 'Drivers are grouped by company: add one from the board\'s More menu or Fleet.' : 'Ask a manager to add a company.');
     return;
   }
@@ -1017,6 +1066,12 @@ async function saveDriver(driverData) {
   // The company the dialog was opened with (on the board it is the draft company)
   const shownCompanyId = editingDriver.value?.companyId;
   closeDriverModal();
+
+  // Archived while the dialog was open: nothing can be moved or added into it
+  if (driverData.companyId !== shownCompanyId && isArchivedCompany(driverData.companyId)) {
+    showErrorToast('Driver not saved', 'That company was archived.');
+    return;
+  }
 
   if (driverData.id) {
     const idx = drivers.value.findIndex(d => d.id === driverData.id);
@@ -1096,6 +1151,8 @@ async function updateDriver(updatedDriver) {
 // Managers and supervisors: goes into the board draft until Apply.
 async function handleMoveDrivers({ ids, target }) {
   if (applyingBoard.value || !ids.length) return;
+  const toCompanyId = target.companyId ?? drivers.value.find(d => d.id === target.targetId)?.companyId;
+  if (isArchivedCompany(toCompanyId)) return;
   if (isManager.value) {
     const next = moveDrivers(boardDrivers.value, ids, target);
     if (next === boardDrivers.value) return;
@@ -1159,7 +1216,10 @@ function deleteDriver(driverId) {
 }
 
 // Fleet bulk actions: status, company or inactive for several drivers at once
-async function bulkUpdateDrivers(list) {
+async function bulkUpdateDrivers(patches) {
+  // Never into an archived company
+  const serverCompany = new Map(drivers.value.map(d => [d.id, d.companyId]));
+  const list = patches.filter(p => p.companyId === serverCompany.get(p.id) || !isArchivedCompany(p.companyId));
   if (!list.length) return;
   const byId = new Map(list.map(d => [d.id, d]));
   const oldById = new Map(drivers.value.map(d => [d.id, d]));
@@ -1194,14 +1254,15 @@ function bulkDeleteDrivers(ids) {
 // not checked (red); statuses stay. Inactive drivers are left alone.
 function handleMarkAllUnchecked() {
   if (!isManager.value) return;
-  const count = drivers.value.filter(d => d.status !== 'INACTIVE').length;
+  const count = activeDrivers.value.filter(d => d.status !== 'INACTIVE').length;
   askConfirm({
     title: 'Mark all drivers as not checked?',
     body: `All ${count} active driver${count === 1 ? '' : 's'} become not checked (red), so the next check round starts clean. Their statuses stay as they are; inactive drivers are left alone. Teammates see it live.`,
     ok: 'Mark not checked',
     onConfirm: async () => {
-      drivers.value = drivers.value.map(d => (d.status === 'INACTIVE' ? d : { ...d, lastCheckedAt: null }));
-      if (await persist(db.markActiveDriversUnchecked(), 'Drivers not marked')) {
+      const hidden = archivedCompanyIds(companies.value);
+      drivers.value = drivers.value.map(d => (d.status === 'INACTIVE' || hidden.has(d.companyId) ? d : { ...d, lastCheckedAt: null }));
+      if (await persist(db.markActiveDriversUnchecked([...hidden]), 'Drivers not marked')) {
         db.broadcastFleetReset('unchecked');
         showToast({ title: 'All drivers marked not checked', message: 'Statuses unchanged · inactive drivers left alone' });
       }
@@ -1215,10 +1276,11 @@ function handleResetData() {
     body: 'Every active driver goes to READY and is marked overdue, so the next check round starts clean. Inactive drivers stay inactive. Teammates see the reset live.',
     ok: 'Reset fleet',
     onConfirm: async () => {
+      const hidden = archivedCompanyIds(companies.value);
       drivers.value = drivers.value.map(d =>
-        d.status === 'INACTIVE' ? d : { ...d, status: 'READY', lastCheckedAt: null }
+        d.status === 'INACTIVE' || hidden.has(d.companyId) ? d : { ...d, status: 'READY', lastCheckedAt: null }
       );
-      if (await persist(db.resetActiveDrivers(), 'Fleet reset failed')) {
+      if (await persist(db.resetActiveDrivers([...hidden]), 'Fleet reset failed')) {
         db.broadcastFleetReset();
         showToast({ title: 'Fleet reset to READY', message: 'Inactive drivers unchanged' });
       }

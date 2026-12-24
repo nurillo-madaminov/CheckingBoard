@@ -29,7 +29,7 @@
             input-id="event-driver"
             :drivers="sortedDrivers"
             :companies="companies"
-            :fallback-text="editing && !editing.driver_id ? editing.driver_name_snapshot : ''"
+            :fallback-text="editing && !drivers.some(d => d.id === editing.driver_id) ? editing.driver_name_snapshot : ''"
           />
         </div>
         <div class="field">

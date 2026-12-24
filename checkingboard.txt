@@ -30,7 +30,8 @@ DESKTOP SIDEBAR (16K), top to bottom:
   save at once.
 - ELD (16N): Dispatch Brain check, search and assistant; shown when it answers.
 - Fleet (everyone): all drivers with filters and bulk changes, companies, Add
-  driver, Reset fleet to Ready, and the driver page (16K).
+  driver, Reset fleet to Ready, and the driver page (16K). Managers can archive a
+  company (hidden for everyone, restorable; 16U).
 - Staff (managers): Attendance week grid (16P), Schedule (16J), Members (16K);
   Message staff (16M).
 - Reports: Activity (was Logs) and Statistics (managers).
@@ -1263,8 +1264,43 @@ E. TESTS
   once.
 
 --------------------------------------------------------------------------------
+16U. ARCHIVED COMPANIES; BOARD SCROLLING (DECEMBER 2026)
+--------------------------------------------------------------------------------
+Re-run supabase_schema.sql (or apply only the new column and trigger).
+
+A. ARCHIVED COMPANIES
+- Managers and supervisors archive a company from Fleet > Companies (archive icon in
+  the row) or from its header on the Board. A confirmation says how many drivers
+  leave with it. Nothing is deleted: drivers and history stay.
+- An archived company and its drivers are hidden for everyone: Board, counts, status
+  filters, Fleet drivers, company and driver pickers, search and the driver page
+  ("This driver is no longer on the board"). Managers and supervisors see it only in
+  "Archived · N" below Fleet > Companies (name, driver count, date, Restore, Delete).
+  Restore brings it back in its old place. Staff never see the list.
+- Database: companies.archived_at (TIMESTAMPTZ, null = active). Trigger
+  cb_guard_company_archive (7G): only managers / supervisors may change it (error
+  "Only managers can archive companies"), and the time is the server's. Row security
+  does NOT hide archived rows, so staff devices get the live event and hide them.
+- App: `companies` / `drivers` in App.vue stay the FULL lists and all ordering
+  (16T draft, staff saves) works on them, so numbers never collide with hidden rows.
+  Screens get activeCompanies / activeDrivers (src/utils/boardDraft.js:
+  visibleCompanies / visibleDrivers). Reports > Activity keeps the full driver list,
+  so an archived driver is not shown as deleted.
+- Archiving (like deleting) is blocked while a pending board move goes into or out of
+  the company. A pending move into or out of a company that someone else archived is
+  ignored. Nothing can be moved or added into an archived company.
+- "Mark all not checked" and "Reset fleet to Ready" leave drivers of archived
+  companies untouched. The daily NO SIGN reset (database) still includes them.
+
+--------------------------------------------------------------------------------
 17. CHANGE LOG
 --------------------------------------------------------------------------------
+DECEMBER 2026 - ARCHIVED COMPANIES (16U A):
+- Managers and supervisors can archive a company: it and its drivers disappear from
+  the app for everyone, nothing is deleted, and Fleet > Companies restores it. New
+  column companies.archived_at and trigger cb_guard_company_archive.
+  Re-run supabase_schema.sql.
+
 DECEMBER 2026 - BOARD: APPLY AND MOVING SEVERAL DRIVERS (16T):
 - Managers and supervisors: rearranging the board (driver order, company order,
   drivers between companies) is a draft until Apply; teammates see nothing before it.

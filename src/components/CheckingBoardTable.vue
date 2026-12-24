@@ -153,6 +153,7 @@
             @toggle-collapse="toggleCompanyCollapse(group.company.id)"
             @edit-company="$emit('edit-company', group.company)"
             @delete-company="$emit('delete-company', group.company.id)"
+            @archive-company="$emit('archive-company', group.company.id)"
             @company-drag-start="handleCompanyDragStart"
             @company-drag-end="handleCompanyDragEnd"
             @company-drag-over="handleCompanyDragOver"
@@ -230,7 +231,7 @@ const props = defineProps({
 });
 
 const emit = defineEmits([
-  'edit-driver', 'delete-driver', 'update-driver', 'edit-company', 'delete-company',
+  'edit-driver', 'delete-driver', 'update-driver', 'edit-company', 'delete-company', 'archive-company',
   'select-driver', 'move-drivers', 'reorder-company', 'apply-board', 'discard-board',
   'select-tab', 'reorder-tabs', 'update:searchQuery', 'mark-all-unchecked'
 ]);

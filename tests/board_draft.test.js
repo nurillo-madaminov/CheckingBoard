@@ -2,7 +2,8 @@ import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   overlayCompanies, overlayDrivers, moveDrivers, moveCompany, diffBoard,
-  draftWithDrivers, draftWithCompanies, dropMoves, mergeDriverRows, mergeCompanyRows
+  draftWithDrivers, draftWithCompanies, dropMoves, mergeDriverRows, mergeCompanyRows,
+  visibleCompanies, visibleDrivers
 } from '../src/utils/boardDraft.js';
 
 const comp = (id, order) => ({ id, order });
@@ -176,5 +177,39 @@ describe('diffBoard', () => {
     assert.deepEqual(out.find(d => d.id === 'a1'), { id: 'a1', companyId: 'C', orderIndex: 9 });
     assert.equal(out.find(d => d.id === 'late').orderIndex, 6);
     assert.equal(mergeCompanyRows(companies, [{ id: 'A', order: 3 }])[0].order, 3);
+  });
+});
+
+describe('archived companies', () => {
+  const withArchived = [comp('A', 1), { ...comp('B', 2), archivedAt: '2026-12-01T00:00:00Z' }, comp('C', 3)];
+
+  test('hidden from the visible lists, unknown company stays', () => {
+    assert.deepEqual(idsOf(visibleCompanies(withArchived)), ['A', 'C']);
+    assert.deepEqual(idsOf(visibleDrivers([...drivers, drv('x', 'ZZ', 6)], withArchived)), ['a1', 'a2', 'c1', 'x']);
+  });
+
+  test('reordering companies with an archived one in the middle keeps unique numbers and keeps it', () => {
+    const next = moveCompany(withArchived, 'C', { targetId: 'A', position: 'before' });
+    assert.deepEqual(idsOf(next), ['C', 'A', 'B']);
+    assert.deepEqual(next.map(c => c.order), [1, 2, 3]);
+    const d = diffBoard(withArchived, drivers, next, drivers);
+    assert.deepEqual(d.companyRows, [{ id: 'C', order: 1 }, { id: 'A', order: 2 }, { id: 'B', order: 3 }]);
+  });
+
+  test('reordering drivers keeps the hidden ones with unique numbers', () => {
+    const next = moveDrivers(drivers, ['c1'], { targetId: 'a1', position: 'before' });
+    assert.equal(next.length, drivers.length);
+    assert.equal(new Set(next.map(d => d.orderIndex)).size, drivers.length);
+    assert.deepEqual(next.filter(d => d.companyId === 'B').map(d => d.id), ['b1', 'b2']);
+    const rows = diffBoard(withArchived, drivers, withArchived, next).driverRows;
+    assert.ok(rows.filter(r => r.id.startsWith('b')).every(r => r.companyId === 'B'));
+  });
+
+  test('pending moves into or out of a company archived meanwhile are ignored', () => {
+    const draft = { companyOrder: null, driverOrder: null, moves: { a1: 'B', b1: 'C', a2: 'C' } };
+    const out = overlayDrivers(drivers, withArchived, draft);
+    assert.equal(out.find(d => d.id === 'a1').companyId, 'A');
+    assert.equal(out.find(d => d.id === 'b1').companyId, 'B');
+    assert.equal(out.find(d => d.id === 'a2').companyId, 'C');
   });
 });
