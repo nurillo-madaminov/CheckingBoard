@@ -99,6 +99,8 @@ CREATE TABLE IF NOT EXISTS public.companies (
     updated_at TIMESTAMPTZ DEFAULT NOW()
 );
 ALTER TABLE public.companies ADD COLUMN IF NOT EXISTS team_id TEXT NOT NULL DEFAULT 'team-1';
+-- Set = the company is archived: the app hides it and its drivers (who may change it: 7G)
+ALTER TABLE public.companies ADD COLUMN IF NOT EXISTS archived_at TIMESTAMPTZ;
 
 CREATE TABLE IF NOT EXISTS public.drivers (
     id TEXT PRIMARY KEY,
@@ -2102,6 +2104,40 @@ BEGIN
         CREATE EXTENSION pg_net WITH SCHEMA extensions;
     END IF;
 END $$;
+
+-- Only managers and supervisors archive or restore a company, and the archive time
+-- comes from the database clock. (Row security lets every member UPDATE companies,
+-- so that staff can reorder them.) Archived rows stay readable: the app hides them,
+-- and staff devices still get the live event that says a company was archived.
+CREATE OR REPLACE FUNCTION public.cb_guard_company_archive()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SET search_path = public, pg_temp
+AS $$
+DECLARE
+    v_changed BOOLEAN;
+BEGIN
+    IF TG_OP = 'INSERT' THEN
+        v_changed := NEW.archived_at IS NOT NULL;
+    ELSE
+        v_changed := NEW.archived_at IS DISTINCT FROM OLD.archived_at;
+    END IF;
+    IF v_changed THEN
+        IF auth.uid() IS NOT NULL AND NOT public.is_team_manager() THEN
+            RAISE EXCEPTION 'Only managers can archive companies' USING ERRCODE = '42501';
+        END IF;
+        IF NEW.archived_at IS NOT NULL THEN
+            NEW.archived_at := now();
+        END IF;
+    END IF;
+    RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS cb_guard_company_archive ON public.companies;
+CREATE TRIGGER cb_guard_company_archive
+    BEFORE INSERT OR UPDATE ON public.companies
+    FOR EACH ROW EXECUTE FUNCTION public.cb_guard_company_archive();
 
 -- ------------------------------------------------------------------------------
 -- 8. CLAIM THE LEGACY FLEET (run by you in the SQL editor, never from the app)

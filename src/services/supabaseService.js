@@ -35,7 +35,9 @@ export function mapCompanyRow(row) {
     teamId: row.team_id,
     name: row.name,
     note: row.note || '',
-    order: row.order_index || 1
+    order: row.order_index || 1,
+    // Missing column (database script not re-run yet) reads as not archived
+    archivedAt: row.archived_at || null
   };
 }
 
@@ -109,6 +111,12 @@ export function updateCompany(company) {
   return check(supabase.from('companies').update({ ...fields, updated_at: new Date().toISOString() }).eq('id', id));
 }
 
+// Archive or restore; the database stamps its own time (companyToRow never sends archived_at)
+export function setCompanyArchived(id, archived) {
+  const now = new Date().toISOString();
+  return check(supabase.from('companies').update({ archived_at: archived ? now : null, updated_at: now }).eq('id', id));
+}
+
 export function deleteCompany(id) {
   return check(supabase.from('companies').delete().eq('id', id));
 }
@@ -168,26 +176,33 @@ export function saveDriverOrder(changedDrivers) {
 /**
  * Fleet reset: every non-INACTIVE driver in the team -> READY, never checked (red)
  */
-export function resetActiveDrivers() {
-  return check(
+// Drivers of archived companies are left as they are
+function skipCompanies(query, companyIds) {
+  return companyIds.length ? query.not('company_id', 'in', `(${companyIds.map(id => `"${id}"`).join(',')})`) : query;
+}
+
+export function resetActiveDrivers(archivedCompanyIds = []) {
+  return check(skipCompanies(
     supabase
       .from('drivers')
       .update({ status: 'READY', last_checked_at: null, updated_at: new Date().toISOString() })
-      .neq('status', 'INACTIVE')
-  );
+      .neq('status', 'INACTIVE'),
+    archivedCompanyIds
+  ));
 }
 
 /**
  * New check round: every non-INACTIVE driver in the team -> never checked (red);
  * statuses stay as they are
  */
-export function markActiveDriversUnchecked() {
-  return check(
+export function markActiveDriversUnchecked(archivedCompanyIds = []) {
+  return check(skipCompanies(
     supabase
       .from('drivers')
       .update({ last_checked_at: null, updated_at: new Date().toISOString() })
-      .neq('status', 'INACTIVE')
-  );
+      .neq('status', 'INACTIVE'),
+    archivedCompanyIds
+  ));
 }
 
 /**

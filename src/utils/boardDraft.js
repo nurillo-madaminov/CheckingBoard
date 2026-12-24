@@ -33,6 +33,22 @@ function orderByIds(list, order) {
   return out;
 }
 
+// Archived companies (and their drivers) are hidden from the app, never removed from the lists:
+// ordering always works on the FULL lists so renumbering cannot collide with hidden rows.
+export function archivedCompanyIds(companies) {
+  return new Set(companies.filter(c => c.archivedAt).map(c => c.id));
+}
+
+export function visibleCompanies(companies) {
+  return companies.some(c => c.archivedAt) ? companies.filter(c => !c.archivedAt) : companies;
+}
+
+// A driver of an unknown company stays shown
+export function visibleDrivers(drivers, companies) {
+  const archived = archivedCompanyIds(companies);
+  return archived.size ? drivers.filter(d => !archived.has(d.companyId)) : drivers;
+}
+
 export function overlayCompanies(companies, draft) {
   if (!draft || !draft.companyOrder) return companies;
   return orderByIds(companies, draft.companyOrder).map((c, i) => (c.order === i + 1 ? c : { ...c, order: i + 1 }));
@@ -42,11 +58,13 @@ export function overlayDrivers(drivers, companies, draft) {
   if (!draft) return drivers;
   const hasMoves = draft.moves && Object.keys(draft.moves).length > 0;
   if (!draft.driverOrder && !hasMoves) return drivers;
-  const companyIds = new Set(companies.map(c => c.id));
+  // A pending move into or out of an archived company is ignored, like a missing company
+  const companyIds = new Set(companies.filter(c => !c.archivedAt).map(c => c.id));
+  const archived = archivedCompanyIds(companies);
   const ordered = orderByIds(drivers, draft.driverOrder);
   return ordered.map((d, i) => {
     const to = draft.moves ? draft.moves[d.id] : undefined;
-    const companyId = to && companyIds.has(to) ? to : d.companyId;
+    const companyId = to && companyIds.has(to) && !archived.has(d.companyId) ? to : d.companyId;
     const orderIndex = draft.driverOrder ? i + 1 : d.orderIndex;
     return companyId === d.companyId && orderIndex === d.orderIndex ? d : { ...d, companyId, orderIndex };
   });

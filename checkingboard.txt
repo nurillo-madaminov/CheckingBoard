@@ -30,7 +30,8 @@ DESKTOP SIDEBAR (16K), top to bottom:
   save at once.
 - ELD (16N): Dispatch Brain check, search and assistant; shown when it answers.
 - Fleet (everyone): all drivers with filters and bulk changes, companies, Add
-  driver, Reset fleet to Ready, and the driver page (16K).
+  driver, Reset fleet to Ready, and the driver page (16K). Managers can archive a
+  company (hidden for everyone, restorable; 16U).
 - Staff (managers): Attendance week grid (16P), Schedule (16J), Members (16K);
   Message staff (16M).
 - Reports: Activity (was Logs) and Statistics (managers).
@@ -604,7 +605,9 @@ square hairline-bordered objects. The only warm color is the signal
   Tashkent and Eastern clocks, live indicator, and your name (opens Profile settings)
   with sign-out. The old top bar (StatsBar), Excel bottom bar (BottomTabs) and the
   status color editor (StatusConfigModal) were removed.
-- (16T: for managers and supervisors, drag by # no longer saves until Apply.)
+- (16T: for managers and supervisors, drag by # no longer saves until Apply. 16U:
+  the KPI cards scroll away with the table, the status filters stay on top on one
+  line; companies can be archived.)
 - Board (CheckingBoardTable.vue): title + search ("/" focuses it), Reset to Ready,
   + Company (managers). KPI cards: active drivers with a status mix bar, checked in
   the last hour, overdue 4h+ (click jumps to the oldest), actions this shift with
@@ -1263,8 +1266,65 @@ E. TESTS
   once.
 
 --------------------------------------------------------------------------------
+16U. ARCHIVED COMPANIES; BOARD SCROLLING (DECEMBER 2026)
+--------------------------------------------------------------------------------
+Re-run supabase_schema.sql (or apply only the new column and trigger).
+
+A. ARCHIVED COMPANIES
+- Managers and supervisors archive a company from Fleet > Companies (archive icon in
+  the row) or from its header on the Board. A confirmation says how many drivers
+  leave with it. Nothing is deleted: drivers and history stay.
+- An archived company and its drivers are hidden for everyone: Board, counts, status
+  filters, Fleet drivers, company and driver pickers, search and the driver page
+  ("This driver is no longer on the board"). Managers and supervisors see it only in
+  "Archived · N" below Fleet > Companies (name, driver count, date, Restore, Delete).
+  Restore brings it back in its old place. Staff never see the list.
+- Database: companies.archived_at (TIMESTAMPTZ, null = active). Trigger
+  cb_guard_company_archive (7G): only managers / supervisors may change it (error
+  "Only managers can archive companies"), and the time is the server's. Row security
+  does NOT hide archived rows, so staff devices get the live event and hide them.
+- App: `companies` / `drivers` in App.vue stay the FULL lists and all ordering
+  (16T draft, staff saves) works on them, so numbers never collide with hidden rows.
+  Screens get activeCompanies / activeDrivers (src/utils/boardDraft.js:
+  visibleCompanies / visibleDrivers). Reports > Activity keeps the full driver list,
+  so an archived driver is not shown as deleted.
+- Archiving (like deleting) is blocked while a pending board move goes into or out of
+  the company. A pending move into or out of a company that someone else archived is
+  ignored. Nothing can be moved or added into an archived company.
+- "Mark all not checked" and "Reset fleet to Ready" leave drivers of archived
+  companies untouched. The daily NO SIGN reset (database) still includes them.
+
+B. STATUS FILTERS STAY ON ONE LINE (CheckingBoardTable.vue)
+- The filters never wrap. When space is short the buttons tighten; if they still do
+  not fit, the strip scrolls sideways (no scrollbar, faded edge where there is more)
+  and the selected filter is scrolled into view. Drag to reorder is unchanged.
+  Desktop and tablet only (phones have no Board).
+
+C. THE KPI CARDS SCROLL AWAY, THE FILTERS STAY
+- The Board has one scroller under the title / search row: the four cards, then a
+  stuck block (status filters, Apply bar, bulk bar, column head), then the rows.
+  Scrolling moves the cards out of sight; company rows stick right under the block.
+- The block's height is measured (ResizeObserver) into --stick-h, used for the
+  company rows' sticky top and for scroll-padding-top, so ↑ ↓, "Jump to oldest" and
+  coming back from a driver page never leave a row behind it.
+- At narrow widths the column head and rows scroll sideways together (--board-min);
+  cards, filters and bars stay put.
+- Leaving the Board and coming back keeps the scroll position (it moves only if
+  another driver was selected meanwhile).
+
+--------------------------------------------------------------------------------
 17. CHANGE LOG
 --------------------------------------------------------------------------------
+DECEMBER 2026 - ARCHIVED COMPANIES; BOARD SCROLLING (16U):
+- Status filters on the Board never wrap (16U B). Scrolling the Board moves the four
+  cards out of sight while the filters, bars, column head and company row stay
+  stuck (16U C). No database change for these two.
+- Archived companies (16U A):
+- Managers and supervisors can archive a company: it and its drivers disappear from
+  the app for everyone, nothing is deleted, and Fleet > Companies restores it. New
+  column companies.archived_at and trigger cb_guard_company_archive.
+  Re-run supabase_schema.sql.
+
 DECEMBER 2026 - BOARD: APPLY AND MOVING SEVERAL DRIVERS (16T):
 - Managers and supervisors: rearranging the board (driver order, company order,
   drivers between companies) is a draft until Apply; teammates see nothing before it.
